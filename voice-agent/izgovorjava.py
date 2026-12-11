@@ -384,6 +384,8 @@ _URA_BREZ_MINUT = re.compile(r"\b(ob|okoli|okrog)\s+(2[0-3]|1\d|[1-9])\b(?![.,:]
 _KRAT = re.compile(r"\b(\d{1,3})\s*-?\s*krat\b")
 _CENA_CENTI = re.compile(r"\b(\d{1,4}),(\d{2})\s*(?:€|EUR\b|evr(?:o|a|e|ov)\b)")
 _CENA = re.compile(r"\b(\d{1,4})\s*(?:€|EUR\b|evr(?:o|a|e|ov)\b)")
+# Pika za tisočice v ceni ("1.100,00 €"): brez nje bi cena ujela samo "100,00 €".
+_TISOCICE = re.compile(r"\b(\d{1,3})\.(\d{3})(?=(?:,\d{2})?\s*(?:€|EUR\b|evr))")
 _CENTI = re.compile(r"\b(\d{1,2})\s*(?:cent(?:a|e|ov)?)\b")
 _OSEBE = re.compile(r"\b(\d{1,2})\s+(oseb[aoie]?)\b")
 # Ostala samostojna števila 5..999 ("90 minut"). Števila 1..4 pustimo glasu, ker
@@ -458,6 +460,7 @@ def besedilo_za_govor(besedilo: str) -> str:
         izid = f"{_moski(e)} {_evri(e)}"
         return izid + (f" in {_moski(c)} {_centi(c)}" if c else "")
 
+    besedilo = _TISOCICE.sub(r"\1\2", besedilo)
     besedilo = _CENA_CENTI.sub(cena_s_centi, besedilo)
     besedilo = _CENA.sub(lambda m: f"{_moski(int(m.group(1)))} {_evri(int(m.group(1)))}", besedilo)
     besedilo = _CENTI.sub(lambda m: f"{_moski(int(m.group(1)))} {_centi(int(m.group(1)))}", besedilo)

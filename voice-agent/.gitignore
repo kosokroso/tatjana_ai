@@ -9,3 +9,5 @@ venv/
 # Vezan na razvijalcev racunalnik in razkriva gostiteljsko ime projekta.
 # Ponovno ga naredi z: lk agent config --id <ID agenta>
 livekit*.toml
+# Demo posnetki (demo_klic.py): zvok in prepis, ne koda.
+demo-posnetki/

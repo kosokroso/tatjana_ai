@@ -82,13 +82,20 @@ final class ProductTool extends Tool
             return 'cena po dogovoru';
         }
 
-        $price = number_format((float) $product['price_per_unit'], 2, ',', '.') . ' €';
+        // Cela cena brez ",00": glas je "800,00 €" prebral "osemsto celih nič
+        // nič" (demo klic 11. 12. 2026). Centi ostanejo, kjer so.
+        $znesek = (float) $product['price_per_unit'];
+        $decimalke = fmod($znesek, 1.0) == 0.0 ? 0 : 2;
+        $price = number_format($znesek, $decimalke, ',', '.') . ' €';
+
+        // "50 € na mesec", ne "50 € za mesec".
+        $enota = ($product['unit'] === 'mesec' ? 'na ' : 'za ') . $this->unitPhrase($product['unit']);
 
         if (!empty($product['price_from'])) {
-            return 'od ' . $price . ' za ' . $this->unitPhrase($product['unit']);
+            return 'od ' . $price . ' ' . $enota;
         }
 
-        return $price . ' za ' . $this->unitPhrase($product['unit']);
+        return $price . ' ' . $enota;
     }
 
     private function unitPhrase(string $unit): string

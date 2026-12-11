@@ -1,0 +1,17 @@
+{
+  "opis": "Demo klic za kreativnisplet.si: lastnik frizerskega salona sprašuje o Tatjani in spletni strani.",
+  "agent": "tatjana",
+  "glas_stranke": "sl-SI-RokNeural",
+  "trajanje_sek": 150,
+  "tatjana_nastavitve": {
+    "_zakaj": "AI stranka med pozdravom in vprasanjem premolkne dlje od cloveka; s 0,55 s ji Tatjana skoci v besedo",
+    "VAD_TISINA": "0.9"
+  },
+  "stranka": "Si Rok, lastnik manjšega frizerskega salona v Novi Gorici. Kličeš podjetje Kreativni Splet, ker si na njihovi strani videl, da imajo AI agentko, ki sprejema klice. Zanima te, ali bi bila uporabna za tvoj salon, ker med striženjem ne moreš dvigovati telefona.",
+  "vprasanja": [
+    "Kaj pravzaprav naredi AI agentka, ko stranka pokliče?",
+    "Koliko stane AI agentka?",
+    "Ali zna klic prevezati name, če stranka hoče govoriti s človekom?",
+    "Koliko bi stala enostavna spletna stran?"
+  ]
+}

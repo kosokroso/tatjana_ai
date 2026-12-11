@@ -31,9 +31,16 @@ from livekit.agents import Agent, AgentSession, RunContext, function_tool, llm, 
 from livekit.plugins import azure, openai, silero
 
 from eposta import izgovori_eposte, popravi_naslov
-from izgovorjava import meja_za_govor
+from izgovorjava import besedilo_za_govor, meja_za_govor
 
 load_dotenv()
+
+# Vtičnik ElevenLabs se mora prijaviti v glavni niti. V oblaku teče vsak klic v
+# svojem procesu in pozni uvoz v izberi_glas zadošča; lokalno na Windows LiveKit
+# klice poganja v nitih in pozni uvoz pade z "Plugins must be registered on the
+# main thread" (demo_klic.py --env .env.v2, 11. 12. 2026).
+if os.getenv("TTS_PONUDNIK") == "elevenlabs":
+    from livekit.plugins import elevenlabs  # noqa: F401
 
 log = logging.getLogger("tatjana")
 
@@ -500,6 +507,8 @@ IZGOVORJAVA = [
     (re.compile(r"\bclaude(?:-(\w+))?", re.IGNORECASE), "Klod"),
     (re.compile(r"\bgemini(?:-(\w+))?", re.IGNORECASE), "Džemini"),
     (re.compile(r"\bcopilot(?:-(\w+))?", re.IGNORECASE), "Kopajlot"),
+    # 11. 12. 2026, demo klic: "SSL certifikat" je zvenel kot "SS certifikat".
+    (re.compile(r"\bSSL(?:-(\w+))?\b"), "es es el"),
 ]
 
 
@@ -576,6 +585,15 @@ class TelefonskiAsistent(Agent):
         if prevezi_na and not prevezi_na.startswith(("tel:", "sip:")):
             prevezi_na = "tel:" + "".join(z for z in prevezi_na if z.isdigit() or z == "+")
         self.prevezi_na = prevezi_na
+
+    def izgovori_dodatno(self, besedilo: str) -> str:
+        """Cene, ure in datume prebere z besedami.
+
+        Katalog vrne ceno kot "od 800,00 €" in glas jo je prebral "osemsto celih
+        nič nič" (demo klic 11. 12. 2026). Restavracija ima to že od 28. 11.;
+        ista pretvorba velja zdaj tudi tu. Kliče jo tts_node.
+        """
+        return besedilo_za_govor(besedilo)
 
     async def on_user_turn_completed(
         self, turn_ctx: "llm.ChatContext", new_message: "llm.ChatMessage"
@@ -662,8 +680,8 @@ class TelefonskiAsistent(Agent):
             nase = (self.eposta_podjetja,) if self.eposta_podjetja else ()
             # Male črke za ElevenLabs: velike bere po angleško (glej eposta.py).
             male = os.getenv("CRKE_MALE") == "1"
-            # Agent lahko doda svojo izgovorjavo (restavracija: imena jedi).
-            # Tatjana za agencijo je nima, zato tu ostane brez učinka.
+            # Agent doda svojo izgovorjavo: Tatjana cene in ure z besedami,
+            # restavracija še imena jedi.
             dodatno = getattr(self, "izgovori_dodatno", None)
             # Kdor ima svojo izgovorjavo, pretvarja tudi števila ("ob 12:00" ->
             # "ob dvanajstih"), zato del s števko počaka do konca stavka.
@@ -1829,9 +1847,12 @@ async def vstopna_tocka(ctx: agents.JobContext) -> None:
     # tega v njej ni udeleženca SIP — vse seje bi se štele pod isto oznako za
     # skrito številko in po desetih bi vratar zavrnil vse nadaljnje. Prvi tak
     # zagon je zato pokvaril vsakega naslednjega.
-    simulacija = ctx.simulation_context() is not None
+    # Demo posnetek (demo_klic.py) je enak simulaciji: v sobi ni udeleženca SIP,
+    # zato bi ga vratar štel pod skrito številko, admin pa bi pokazal lažen pogovor.
+    # Nastavi ga samo lokalni zagon, ki ga sproži demo_klic.py, nikoli oblak.
+    simulacija = ctx.simulation_context() is not None or os.getenv("DEMO_POSNETEK") == "1"
     if simulacija:
-        log.info("simulacija: meje klicev preskočene")
+        log.info("simulacija ali demo posnetek: meje klicev preskočene")
         vratar = {"allow": True}
     else:
         vratar = await vprasaj_vratarja("start", klicatelj)

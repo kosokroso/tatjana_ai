@@ -265,6 +265,11 @@ def preveri_stevila_za_govor() -> None:
     ), besedilo_za_govor(p)
     for zapis, govor in (
         ("za 14,50 €", "za štirinajst evrov in petdeset centov"),
+        # Katalog agencije: cene z ",00" in s piko za tisočice (11. 12. 2026).
+        ("od 800,00 € za projekt", "od osemsto evrov za projekt"),
+        ("50,00 € za mesec", "petdeset evrov za mesec"),
+        ("od 1.100,00 € za paket", "od tisoč sto evrov za paket"),
+        ("od 1.100 €", "od tisoč sto evrov"),
         ("12 evrov in 50 centov", "dvanajst evrov in petdeset centov"),
         ("1 evro, 2 evra, 3 evre, 21 €, 1 cent", "en evro, dva evra, tri evre, enaindvajset evrov, en cent"),
         ("za 1 osebo, za 2 osebi, za 6 oseb", "za eno osebo, za dve osebi, za šest oseb"),

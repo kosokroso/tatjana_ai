@@ -56,7 +56,7 @@ curl -X POST https://domena.si/voice-ai/tools/product-lookup.php \
       "name": "Bukova drva, suha, 33 cm",
       "unit": "kubik",
       "price": 105,
-      "price_display": "105,00 € za kubični meter",
+      "price_display": "105 € za kubični meter",
       "availability": "na zalogi"
     }
   ],
