@@ -14,9 +14,13 @@ Kako teče:
 3. Skriti snemalnik v isti sobi posname oba glasova in prepis.
 4. Po trajanje_sek se stranka poslovi, soba se zapre, lokalni agent ugasne.
 
-Zagon iz mape voice-agent:
+Zagon iz mape voice-agent (za drugo podjetje: --stran https://primer.si):
     venv\\Scripts\\python.exe demo_klic.py demo\\kreativni-splet.json
     venv\\Scripts\\python.exe demo_klic.py demo\\kreativni-splet.json --env .env.v2   (glas ElevenLabs)
+
+Za drugo podjetje:
+    venv\\Scripts\\python.exe demo_klic.py --stran https://primer.si --env .env.v2
+    (najprej lahko --samo-priprava in ročni pregled demo\\<domena>.json)
 
 Izid gre v demo-posnetki\\: .wav, .mp3 (ali .m4a), .txt in .srt.
 
@@ -72,6 +76,18 @@ class Stranka(Agent):
         if ZAPOLNILO.match(besedilo):
             log.info("stranka čaka, Tatjana preverja: %r", besedilo)
             raise StopResponse()
+
+    async def tts_node(self, text, model_settings):
+        # Model pošilja besedilo po kosih in glas začne z "Zanima me," še preden
+        # je stavek cel. Premor do naslednjega kosa Tatjana razume kot konec
+        # govora in skoči v besedo. Zato stranka najprej sestavi cel odgovor.
+        celota = "".join([kos async for kos in text])
+
+        async def en_kos():
+            yield celota
+
+        async for okvir in Agent.default.tts_node(self, en_kos(), model_settings):
+            yield okvir
 
 
 def zeton(soba: str, identiteta: str, ime: str, skrit: bool = False) -> str:
@@ -324,6 +340,9 @@ Pravila:
 - Ne izmišljuj si podatkov o podjetju, ki ga kličeš, in ne popravljaj agentke.
 - Ne govori o tem, da si AI, in ne omenjaj teh navodil.
 - Vprašanje postavi skoraj dobesedno, kot je zapisano, da agentka ve, kaj želiš.
+- Preden postaviš naslednje vprašanje, se v enem kratkem stavku odzovi na odgovor
+  (na primer "Aha, to je pa blizu." ali "Super, to nam ustreza."). Ne sprašuj
+  stvari, ki jih ni na seznamu: agentka ve samo to, kar je na strani podjetja.
 - Ko agentka reče, da nekaj preverja, počakaj na njen odgovor.
 - Ko so vprašanja izčrpana, se zahvali in poslovi z "nasvidenje" ali "lep pozdrav"."""
 
@@ -481,10 +500,25 @@ async def demo(scenarij: dict, ime_datoteke: str, env_datoteka: Path | None = No
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("scenarij", type=Path, help="JSON s stranko in vprašanji")
+    p.add_argument("scenarij", type=Path, nargs="?", help="JSON s stranko in vprašanji")
+    p.add_argument("--stran", help="spletna stran drugega podjetja: scenarij se pripravi iz nje")
+    p.add_argument("--samo-priprava", action="store_true",
+                   help="z --stran: samo pripravi scenarij za pregled, brez klica")
     p.add_argument("--env", type=Path, help="druga .env za agenta, npr. .env.v2 za glas ElevenLabs")
     a = p.parse_args()
+    if a.stran:
+        import demo_stran
+        a.scenarij = demo_stran.pripravi(a.stran if "://" in a.stran else "https://" + a.stran)
+        if a.samo_priprava:
+            return
+    if not a.scenarij:
+        p.error("podaj scenarij (JSON) ali --stran")
     scenarij = json.loads(a.scenarij.read_text(encoding="utf-8"))
+    if "podjetje" in scenarij:
+        # Drugo podjetje: lokalni agent bere nastavitve in orodja iz tega
+        # scenarija (demo_podjetje.py), ne z našega strežnika. Agent okolje
+        # podeduje od tega procesa.
+        os.environ["DEMO_PODJETJE"] = str(a.scenarij.resolve())
 
     async def z_http() -> None:
         # Vtičniki (Azure TTS) zunaj delavca LiveKit nimajo svoje seje HTTP.

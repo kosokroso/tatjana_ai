@@ -45,6 +45,9 @@ if os.getenv("TTS_PONUDNIK") == "elevenlabs":
 log = logging.getLogger("tatjana")
 
 TOOLS_BASE_URL = os.environ["TOOLS_BASE_URL"].rstrip("/")
+# Demo za drugo podjetje (demo_klic.py --stran): nastavitve in orodja pridejo iz
+# lokalne datoteke, ne z našega strežnika. Oblak te spremenljivke nima.
+DEMO_PODJETJE = os.getenv("DEMO_PODJETJE")
 TOOL_SECRET = os.environ["TOOL_SECRET"]
 
 # Telefonski klic ne sme obstati. Če endpoint ne odgovori v nekaj sekundah,
@@ -70,6 +73,9 @@ def odjemalec() -> httpx.AsyncClient:
 
 async def poklici_orodje(pot: str, vsebina: dict) -> dict:
     """Pokliče PHP endpoint in vrne dekodiran odgovor. Meri, koliko je trajalo."""
+    if DEMO_PODJETJE:
+        import demo_podjetje
+        return await demo_podjetje.orodje(pot, vsebina)
     zacetek = time.perf_counter()
     try:
         r = await odjemalec().post(f"{TOOLS_BASE_URL}/tools/{pot}.php", json=vsebina)
@@ -226,6 +232,13 @@ def izberi_masilo(sklop: str) -> str:
 # "Trenutek, preverim. Samo hip, pogledam. Trenutek." enega za drugim.
 MASILO_RAZMIK_SEK = 8.0
 
+# Tišina med mašilom in odgovorom. Brez nje odgovor pride takoj za
+# "Moment, pogledam." in zveni, kot da ni pogledala ničesar (Luka, 12. 12. 2026:
+# "po vsakem tem bi morala počakati 1-2 s"). Šteje od konca mašila: če je
+# orodje počasno in je tišina že nastala, se ne podaljša.
+PREMOR_PO_MASILU_SEK = float(os.getenv("PREMOR_PO_MASILU", "1.2"))
+VSA_MASILA = {m for moznosti in MAŠILA.values() for m in moznosti}
+
 
 async def mašilo(context: RunContext, sklop: str, stanje: dict) -> None:
     """Reče kratko potrdilo, medtem ko v ozadju teče klic orodja.
@@ -246,10 +259,33 @@ async def mašilo(context: RunContext, sklop: str, stanje: dict) -> None:
         # za njen odgovor v vrsto in ga zamakne.
         if context.session.agent_state == "speaking":
             return
-        context.session.say(izberi_masilo(sklop), add_to_chat_ctx=False)
+        rocaj = context.session.say(izberi_masilo(sklop), add_to_chat_ctx=False)
         stanje["zadnje"] = zdaj
+        stanje["rocaj"] = rocaj
+        stanje.pop("konec", None)
+        rocaj.add_done_callback(lambda _: stanje.__setitem__("konec", time.perf_counter()))
     except Exception as e:  # noqa: BLE001 — mašilo ne sme nikoli podreti klica
         log.debug("mašila ni bilo mogoče izgovoriti: %s", e)
+
+
+async def premor_po_masilu(stanje: dict) -> None:
+    """Počaka, da od konca mašila mine PREMOR_PO_MASILU_SEK.
+
+    Čaka samo zvok: model in glas odgovor medtem že pripravljata, zato premor
+    ni daljši od nastavljenega. Funkcija, ne metoda, ker si tts_node izposodi
+    tudi restavracija.py.
+    """
+    rocaj = stanje.pop("rocaj", None)
+    if rocaj is None:
+        return
+    try:
+        if not rocaj.done():
+            await asyncio.wait_for(rocaj.wait_for_playout(), timeout=6.0)
+        ostane = PREMOR_PO_MASILU_SEK - (time.perf_counter() - stanje.get("konec", time.perf_counter()))
+        if ostane > 0:
+            await asyncio.sleep(ostane)
+    except Exception as e:  # noqa: BLE001 — premor ne sme ustaviti odgovora
+        log.debug("premor po mašilu ni uspel: %s", e)
 
 
 # Nadomestki, ki jih model vpiše, kadar podatka nima. Zapisano povpraševanje s
@@ -512,6 +548,24 @@ IZGOVORJAVA = [
 ]
 
 
+# Samo za ElevenLabs. Samostalnik "meni" je bral z naglasom zaimka ("daj méni")
+# namesto "naš mení" (demo Gostilna Pri Hrastu, 12. 12. 2026; Luka je izbral
+# vzorec z "mení"). Zaimka v pomenu "meni se zdi" Tatjana ne uporablja, zato
+# izjema velja samo pred glagolom, kjer je "meni" skoraj vedno zaimek.
+# Azure tu ni preizkušen, zato zanj ostane brez zamenjave.
+IZGOVORJAVA_ELEVENLABS = [
+    (re.compile(r"\bmeni\b(?!\s+(?:se|je|so|bo|ni|bi|ste)\b)"), "mení"),
+]
+
+
+def izgovori_za_glas(besedilo: str) -> str:
+    if os.getenv("TTS_PONUDNIK") != "elevenlabs":
+        return besedilo
+    for vzorec, izgovor in IZGOVORJAVA_ELEVENLABS:
+        besedilo = vzorec.sub(izgovor, besedilo)
+    return besedilo
+
+
 def izgovori_znamke(besedilo: str) -> str:
     """Zamenja imena, ki jih slovenski glas prebere narobe.
 
@@ -668,6 +722,8 @@ class TelefonskiAsistent(Agent):
         tega ne zanesljivo prepreči — napaka ne nastane iz razumevanja, ampak iz
         izbire žetona, in se zgodi redko.
         """
+        besedilo: list[str] = []  # prvi kos besedila: ali je to mašilo
+
         async def ocisceno():
             # Naslov pride iz modela po kosih, zato ga je treba sestaviti nazaj,
             # preden ga preberemo z besedami: Azurin glas sicer prebere
@@ -689,6 +745,8 @@ class TelefonskiAsistent(Agent):
             dodatno = dodatno or (lambda s: s)
             ostanek = ""
             async for kos in text:
+                if not besedilo:
+                    besedilo.append(kos)
                 popravljen = samo_latinica(kos)
                 if popravljen != kos:
                     log.warning("iz govora odstranjena tuja pisava: %r", kos)
@@ -697,15 +755,22 @@ class TelefonskiAsistent(Agent):
                 if meja == -1:
                     continue
                 zdaj, ostanek = ostanek[: meja + 1], ostanek[meja + 1 :]
-                yield dodatno(izgovori_znamke(izgovori_eposte(zdaj, nase, male)))
+                yield izgovori_za_glas(dodatno(izgovori_znamke(izgovori_eposte(zdaj, nase, male))))
             if ostanek:
-                yield dodatno(izgovori_znamke(izgovori_eposte(ostanek, nase, male)))
+                yield izgovori_za_glas(dodatno(izgovori_znamke(izgovori_eposte(ostanek, nase, male))))
 
         # Agent.default.tts_node je asinhroni generator, osnovna tts_node pa
         # navadna metoda. Z "return super().tts_node(...)" iz async def se je
         # izid zavil v korutino dvakrat in govor je padel z "An internal error
         # occurred" — pri vsakem odgovoru, ne le pri tistem s tujo pisavo.
+        prvi = True
         async for okvir in Agent.default.tts_node(self, ocisceno(), model_settings):
+            if prvi:
+                prvi = False
+                # Mašilo samo ne čaka nase. Vsak drug govor po mašilu počaka
+                # premor; prvi zvočni okvir pomeni, da je odgovor že pripravljen.
+                if not (besedilo and besedilo[0].strip() in VSA_MASILA):
+                    await premor_po_masilu(getattr(self, "_masilo_stanje", {}))
             yield okvir
 
     @function_tool()
@@ -1469,6 +1534,9 @@ async def preberi_nastavitve() -> dict:
     zanko dogodkov, dokler gostovanje ne odgovori — in ustavi jo za vse klice
     hkrati, ne le za tega.
     """
+    if DEMO_PODJETJE:
+        import demo_podjetje
+        return demo_podjetje.nastavitve()
     r = await odjemalec().post(f"{TOOLS_BASE_URL}/ai/agent-config.php")
     r.raise_for_status()
     return r.json()

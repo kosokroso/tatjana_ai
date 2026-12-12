@@ -11,3 +11,6 @@ venv/
 livekit*.toml
 # Demo posnetki (demo_klic.py): zvok in prepis, ne koda.
 demo-posnetki/
+# Scenariji za druga podjetja nastanejo iz njihovih strani (demo_stran.py).
+demo/*.json
+!demo/kreativni-splet.json
