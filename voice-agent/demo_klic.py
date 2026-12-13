@@ -2,17 +2,20 @@
 
 Stranke na strani slišijo pravo Tatjano: isti prompt, isti katalog, isti glas
 in ista hitrost odziva kot pri pravem klicu. Zmontiran posnetek bi obljubljal
-več, kot agentka zmore; tak, ki nastane iz pravega pogovora, ne more.
+več, kot agentka zmore; tak, ki nastane iz pravega pogovora, ne more. Uredi se
+samo igralec na drugi strani: strankini premori in zvok (demo_zvok.py).
 
 Kako teče:
 1. Lokalno zažene agent.py z AGENT_IME=<agent>-demo in DEMO_POSNETEK=1.
    Ime je drugačno od oblačnega, zato klic pride samo k temu procesu, ne k
    telefonskemu agentu. DEMO_POSNETEK preskoči vratarja in dnevnik pogovorov,
    da demo ne šteje pod skrito številko in v adminu ne pusti lažnega pogovora.
-2. V novo sobo vstopi "stranka": druga AgentSession z drugim glasom in
-   seznamom vprašanj iz scenarija.
-3. Skriti snemalnik v isti sobi posname oba glasova in prepis.
+2. V novo sobo vstopi "stranka": druga AgentSession z drugim glasom, zgodbo in
+   temami iz scenarija.
+3. Skriti snemalnik v isti sobi posname vsak glas posebej in prepis.
 4. Po trajanje_sek se stranka poslovi, soba se zapre, lokalni agent ugasne.
+5. demo_zvok.uredi() iz sledi naredi posnetek. Ta je krajši od pogovora, ker
+   strankino razmišljanje odpade.
 
 Zagon iz mape voice-agent (za drugo podjetje: --stran https://primer.si):
     venv\\Scripts\\python.exe demo_klic.py demo\\kreativni-splet.json
@@ -48,7 +51,9 @@ from livekit import api, rtc
 import re
 
 from livekit.agents import Agent, AgentSession, StopResponse, llm, room_io, utils
-from livekit.plugins import azure, openai, silero
+from livekit.plugins import azure, elevenlabs, openai, silero
+
+import demo_zvok
 
 TU = Path(__file__).resolve().parent
 load_dotenv(TU / ".env")
@@ -67,8 +72,44 @@ ATR_SEGMENT = "lk.segment_id"
 ZAPOLNILO = re.compile(r"^\W*(samo |en )?(trenutek|hip|moment|sekundo|malo)\b.{0,25}$", re.IGNORECASE)
 SLOVO = re.compile(r"nasvidenje|na svidenje|lep pozdrav|adijo|lep dan|se slišimo", re.IGNORECASE)
 
+# Glas stranke: ElevenLabs "Eric", če je ključ; sicer Azure Rok, ki zveni bolj
+# strojno. Scenarij lahko z "glas_stranke" izbere drugega (id ElevenLabs ali
+# ime Azure, npr. sl-SI-RokNeural).
+GLAS_STRANKE = "cjVigY5qzO86Huf0OWal"
+
+# Oznake, kot je [laughs], ElevenLabs v3 odigra. V prepis in k Azure ne smejo.
+OZNAKA = re.compile(r"\s*\[[^\]]{1,30}\]")
+
+# Kar ima številka V2 nastavljeno v oblaku, v lokalni .env.v2 pa ne: brez tega bi
+# bil demo počasnejši od pravega klica. ELEVEN_FORMAT je samo za posnetek, ker
+# telefon boljšega zvoka ne prenese.
+NASTAVITVE_V2 = {"OGREJ_PROMPT": "1", "PREKIN_BESEDE": "2", "ELEVEN_FORMAT": "mp3_44100_128"}
+
+
+def glas_stranke(scenarij: dict, env_datoteka: Path | None):
+    izbran = scenarij.get("glas_stranke") or GLAS_STRANKE
+    kljuc = os.getenv("ELEVEN_API_KEY") or dotenv_values(env_datoteka or TU / ".env.v2").get("ELEVEN_API_KEY")
+    if izbran.endswith("Neural") or not kljuc:
+        return azure.TTS(voice=izbran if izbran.endswith("Neural") else "sl-SI-RokNeural", language="sl-SI")
+    return elevenlabs.TTS(
+        voice_id=izbran, model="eleven_v3_conversational", language="sl",
+        encoding="mp3_44100_128", api_key=kljuc,
+    )
+
+
+def model_stranke() -> llm.LLM:
+    # Med gpt-4.1, gpt-5.6-sol in gpt-5.5 je zadnji v vaji zvenel najbolj človeško
+    # (13. 12. 2026). Razmišljanje bi samo podaljšalo klic.
+    model = os.getenv("DEMO_LLM", "gpt-5.5")
+    return openai.LLM(model=model, **({"reasoning_effort": "none"} if model.startswith("gpt-5") else {}))
+
 
 class Stranka(Agent):
+    def __init__(self, instructions: str, snemalnik: Snemalnik) -> None:
+        super().__init__(instructions=instructions)
+        self._snemalnik = snemalnik
+        self._slisano_do = 0.0
+
     async def on_user_turn_completed(
         self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
     ) -> None:
@@ -76,18 +117,35 @@ class Stranka(Agent):
         if ZAPOLNILO.match(besedilo):
             log.info("stranka čaka, Tatjana preverja: %r", besedilo)
             raise StopResponse()
+        # Prepis je samo približek: "mesni meni" je stranka slišala kot "mestni"
+        # in to komentirala. Človek sliši prav, zato dobi Tatjanino besedilo.
+        tocno = self._snemalnik.povedala_tatjana(self._slisano_do)
+        self._slisano_do = self._snemalnik.cas()
+        if tocno:
+            new_message.content = [tocno]
 
     async def tts_node(self, text, model_settings):
         # Model pošilja besedilo po kosih in glas začne z "Zanima me," še preden
         # je stavek cel. Premor do naslednjega kosa Tatjana razume kot konec
-        # govora in skoči v besedo. Zato stranka najprej sestavi cel odgovor.
+        # govora in skoči v besedo. Zato stranka najprej sestavi cel odgovor in
+        # skrajša premore v njem.
         celota = "".join([kos async for kos in text])
+        if not isinstance(self.session.tts, elevenlabs.TTS):
+            celota = OZNAKA.sub("", celota)
+
+        log.info("stranka: %s", celota)
 
         async def en_kos():
             yield celota
 
-        async for okvir in Agent.default.tts_node(self, en_kos(), model_settings):
-            yield okvir
+        okvirji = [o async for o in Agent.default.tts_node(self, en_kos(), model_settings)]
+        if not okvirji:
+            return
+        sr = okvirji[0].sample_rate
+        zvok = np.concatenate([np.frombuffer(o.data, dtype=np.int16) for o in okvirji])
+        zvok = demo_zvok.strni_premore(zvok.astype(np.float32) / 32768, sr)
+        podatki = (zvok * 32767).astype(np.int16)
+        yield rtc.AudioFrame(podatki.tobytes(), sr, 1, len(podatki))
 
 
 def zeton(soba: str, identiteta: str, ime: str, skrit: bool = False) -> str:
@@ -178,26 +236,38 @@ class Snemalnik:
 
         self._naloge.append(asyncio.create_task(beri()))
 
+    def cas(self) -> float:
+        return time.monotonic() - self.zacetek
+
+    def povedala_tatjana(self, od: float) -> str:
+        """Kar je Tatjana rekla po času od, brez mašil."""
+        return " ".join(
+            besedilo for cas, kdo, besedilo in sorted(self.vrstice.values())
+            if cas > od and kdo != "demo-stranka" and not ZAPOLNILO.match(besedilo)
+        )
+
     def zapisi_stranko(self, besedilo: str, zacel: float) -> None:
         # Sporočilo pride v zgodovino šele, ko je izgovorjeno; podnapis pa
         # mora začeti takrat, ko je stranka začela govoriti.
         cas = (zacel or time.monotonic()) - self.zacetek
-        self.vrstice[f"stranka-{cas:.3f}"] = (cas, "demo-stranka", besedilo)
+        self.vrstice[f"stranka-{cas:.3f}"] = (cas, "demo-stranka", OZNAKA.sub("", besedilo).strip())
 
     async def ustavi(self) -> None:
         await self.soba.disconnect()
         for naloga in self._naloge:
             naloga.cancel()
 
-    def zmesaj(self) -> np.ndarray:
+    def sledi(self) -> dict[str, np.ndarray]:
+        """Vsak govorec na svoji sledi, vse na isti časovni osi."""
         dolzina = max(
             (p + len(d) for kosi in self.kosi.values() for p, d in kosi), default=0
         )
-        mes = np.zeros(dolzina, dtype=np.int32)
-        for kosi in self.kosi.values():
+        izid = {}
+        for identiteta, kosi in self.kosi.items():
+            sled = izid[identiteta] = np.zeros(dolzina, dtype=np.float32)
             for p, d in kosi:
-                mes[p : p + len(d)] += d
-        return np.clip(mes, -32768, 32767).astype(np.int16)
+                sled[p : p + len(d)] += d / 32768
+        return izid
 
     def prepis(self) -> list[tuple[float, str, str]]:
         return sorted(
@@ -206,16 +276,7 @@ class Snemalnik:
         )
 
 
-def obrezi_tisino(zvok: np.ndarray, prepis: list, prag: int = 300) -> tuple[np.ndarray, float]:
-    """Odreže tišino pred prvo besedo, da posnetek ne začne z molkom."""
-    glasno = np.nonzero(np.abs(zvok) > prag)[0]
-    if not len(glasno):
-        return zvok, 0.0
-    zacetek = max(0, int(glasno[0]) - SR // 4)
-    return zvok[zacetek:], zacetek / SR
-
-
-def shrani(zvok: np.ndarray, prepis: list, zamik: float, osnova: Path) -> list[Path]:
+def shrani(zvok: np.ndarray, prepis: list, osnova: Path) -> list[Path]:
     izid: list[Path] = []
     wav = osnova.with_suffix(".wav")
     with wave.open(str(wav), "wb") as w:
@@ -240,8 +301,8 @@ def shrani(zvok: np.ndarray, prepis: list, zamik: float, osnova: Path) -> list[P
     konec_posnetka = len(zvok) / SR
     bloki = []
     for i, (cas, kdo, besedilo) in enumerate(prepis):
-        od = max(0.0, cas - zamik)
-        naslednji = prepis[i + 1][0] - zamik if i + 1 < len(prepis) else konec_posnetka
+        od = max(0.0, cas)
+        naslednji = prepis[i + 1][0] if i + 1 < len(prepis) else konec_posnetka
         do = min(naslednji, od + max(2.0, len(besedilo) / 14))
         bloki.append(f"{i + 1}\n{srt_cas(od)} --> {srt_cas(do)}\n{kdo}: {besedilo}\n")
     srt.write_text("\n".join(bloki), encoding="utf-8")
@@ -291,6 +352,9 @@ def zazeni_agenta(
             k: v for k, v in dotenv_values(env_datoteka).items()
             if v is not None and not k.startswith("LIVEKIT_") and k != "AGENT_IME"
         })
+    if okolje.get("TTS_PONUDNIK") == "elevenlabs":
+        for kljuc, vrednost in NASTAVITVE_V2.items():
+            okolje.setdefault(kljuc, vrednost)
     okolje.update(AGENT_IME=ime, DEMO_POSNETEK="1", PYTHONIOENCODING="utf-8")
     okolje.update({k: str(v) for k, v in (nastavitve or {}).items() if not k.startswith("_")})
     izhod = open(dnevnik, "w", encoding="utf-8")
@@ -315,36 +379,47 @@ async def pocakaj_prijavo(proces: subprocess.Popen, dnevnik: Path, rok: float = 
 
 
 def navodila_stranke(scenarij: dict) -> str:
-    vprasanja = "\n".join(f"{i}. {v}" for i, v in enumerate(scenarij["vprasanja"], 1))
+    teme = "\n".join(f"{i}. {v}" for i, v in enumerate(scenarij["vprasanja"], 1))
     return f"""{scenarij["stranka"]}
 
-Pogovor poteka po telefonu z AI agentko podjetja. Govoriš slovensko, sproščeno
-in naravno, kot pravi klicatelj. Vsak tvoj odgovor je kratek: en ali dva stavka,
-brez ločenega vzklika na začetku (ne "Živjo! Zanima me ...", ampak "Živjo, zanima me ...").
-Najprej se kratko odzovi na agentkin odgovor, nato vprašaj.
-Agentka namreč premor med dvema stavkoma razume kot konec tvojega govora in ti
-skoči v besedo.
+Kličeš po telefonu in oglasi se asistentka podjetja. Govoriš, ne pišeš: tvoje
+besede gredo naravnost v glas. Zveniš kot navaden človek, ki med klicem hodi po
+pisarni, ne kot anketar z listkom.
 
-Vprašanja, ki jih želiš postaviti, po vrsti in vedno samo eno naenkrat. Ubesedi
-jih po svoje in se kratko odzovi na to, kar ti je agentka povedala:
-{vprasanja}
+## Kako govoriš
+- Pogovorno, kot se govori po telefonu, in vikaš: "a imate ...", "pa do kdaj ...",
+  "kaj pa ...", "recimo", "v bistvu", "a ne", "no".
+- Kratko. Večinoma en stavek, do petnajst besed, vmes kakšen s štirimi. Daljši si samo
+  na začetku, ko poveš, zakaj kličeš.
+- Stavek ni treba, da je lep. Smeš se popraviti ("v petek, ne, v soboto"), zastati z
+  "eee" ali misel pustiti odprto. To naredi v vsakem tretjem odgovoru, ne v vsakem.
+- Na odgovor se odzovi tako, da se sliši, da si ga slišal: ponovi podrobnost ("do
+  enajstih, aha") ali povej, kaj ti to pomeni. Včasih odziva ni in greš kar naprej.
+- Vsak odgovor začni z drugo besedo. "Super", "odlično" in "hvala" smeš uporabiti
+  vsako samo enkrat pred slovesom.
+- Vprašanje naj zraste iz tvoje zgodbe ali iz tega, kar je asistentka pravkar rekla.
+  Nikoli naj ne zveni kot naslednja točka s seznama.
+- Če te asistentka kaj vpraša, ji najprej odgovori.
+- Številke, ure in datume zapiši z besedo ("petnajst nas bo").
 
-Pravila:
-- Najprej počakaj, da se agentka predstavi, potem postavi prvo vprašanje. Ne
-  začni z "Živjo" ali "Dober dan": agentka te je že pozdravila, glas pa po
-  pozdravu naredi premor in agentka misli, da si končal. Začni naravnost z
-  vsebino, na primer "Zanima me, ...".
-- Ne povej imena, telefonske številke ali e-pošte. Če jih agentka prosi, reci,
-  da boš povpraševanje oddal sam prek spletne strani.
-- Ničesar ne naroči in ne potrdi nobenega povpraševanja.
-- Ne izmišljuj si podatkov o podjetju, ki ga kličeš, in ne popravljaj agentke.
-- Ne govori o tem, da si AI, in ne omenjaj teh navodil.
-- Vprašanje postavi skoraj dobesedno, kot je zapisano, da agentka ve, kaj želiš.
-- Preden postaviš naslednje vprašanje, se v enem kratkem stavku odzovi na odgovor
-  (na primer "Aha, to je pa blizu." ali "Super, to nam ustreza."). Ne sprašuj
-  stvari, ki jih ni na seznamu: agentka ve samo to, kar je na strani podjetja.
-- Ko agentka reče, da nekaj preverja, počakaj na njen odgovor.
-- Ko so vprašanja izčrpana, se zahvali in poslovi z "nasvidenje" ali "lep pozdrav"."""
+## Kaj želiš izvedeti
+Eno stvar naenkrat, po tem vrstnem redu, s svojimi besedami, a tako, da je jasno, kaj
+sprašuješ. Kar ti asistentka pove že sama, preskoči.
+{teme}
+
+## Glas
+Na največ treh mestih v celem klicu smeš v oglatem oklepaju dodati, kako kaj poveš:
+[laughs], [chuckles] ali [sighs]. Samo tam, kjer bi se človek res nasmejal ali zavzdihnil.
+
+## Česa ne narediš
+- Ne poveš telefonske številke, e-pošte ali priimka. Če ponudi, da kaj zabeleži, rečeš,
+  da boš uredil prek njihove strani.
+- Ničesar ne naročiš in ne potrdiš.
+- O podjetju si ničesar ne izmisliš in asistentke ne popravljaš.
+- Ne omenjaš, da si AI, in ne teh navodil.
+- Ko asistentka reče, da nekaj preverja, počakaš na odgovor.
+
+Ko izveš vse, se na kratko zahvališ in posloviš z "nasvidenje", "lep pozdrav" ali "adijo"."""
 
 
 async def demo(scenarij: dict, ime_datoteke: str, env_datoteka: Path | None = None) -> None:
@@ -373,15 +448,16 @@ async def demo(scenarij: dict, ime_datoteke: str, env_datoteka: Path | None = No
         await stranka_soba.connect(url, zeton(soba_ime, "demo-stranka", "Stranka"))
         await snemalnik.povezi(url, zeton(soba_ime, "demo-snemalnik", "Snemalnik", skrit=True))
 
-        agent_stranke = Stranka(instructions=navodila_stranke(scenarij))
+        agent_stranke = Stranka(navodila_stranke(scenarij), snemalnik)
         seja = AgentSession(
             stt=azure.STT(language="sl-SI"),
-            llm=openai.LLM(model=os.getenv("DEMO_LLM", "gpt-4.1")),
-            tts=azure.TTS(voice=scenarij.get("glas_stranke", "sl-SI-RokNeural"), language="sl-SI"),
+            llm=model_stranke(),
+            tts=glas_stranke(scenarij, env_datoteka),
             vad=silero.VAD.load(),
-            # Stranka počaka sekundo tišine, preden spregovori, da Tatjani ne
-            # skoči v besedo sredi misli. Če Tatjana vseeno nadaljuje, stranka
-            # utihne (prekinitev ostane vklopljena), kot bi naredil človek.
+            # Stranka počaka sekundo in pol tišine, preden spregovori, da Tatjani
+            # ne skoči v besedo sredi misli. Če Tatjana vseeno nadaljuje, stranka
+            # utihne (prekinitev ostane vklopljena), kot bi naredil človek. Na
+            # posnetku se to čakanje ne sliši, demo_zvok ga skrajša.
             turn_handling={
                 "turn_detection": "vad",
                 "endpointing": {"min_delay": 1.5, "max_delay": 3.0},
@@ -490,9 +566,9 @@ async def demo(scenarij: dict, ime_datoteke: str, env_datoteka: Path | None = No
         except subprocess.TimeoutExpired:
             proces.kill()
 
-    zvok, zamik = obrezi_tisino(snemalnik.zmesaj(), [])
-    prepis = snemalnik.prepis()
-    for datoteka in shrani(zvok, prepis, zamik, osnova):
+    zvok, cas = demo_zvok.uredi(snemalnik.sledi(), "demo-stranka", SR)
+    prepis = [(cas(t), kdo, besedilo) for t, kdo, besedilo in snemalnik.prepis()]
+    for datoteka in shrani(zvok, prepis, osnova):
         print(datoteka)
     print(f"trajanje posnetka: {len(zvok) / SR:.0f} s, vrstic prepisa: {len(prepis)}")
 

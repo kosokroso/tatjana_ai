@@ -3,11 +3,15 @@
 Prebere domačo stran in do 7 podstrani na isti domeni (najprej cenik,
 storitve, o nas, kontakt, pogosta vprašanja), besedilo pošlje modelu in ta
 vrne JSON: podatke o podjetju (storitve s cenami, znanje, kontakt, delovni čas)
-ter klicatelja z vprašanji, na katera ima Tatjana odgovor.
+ter klicatelja z zgodbo in temami, na katere ima Tatjana odgovor.
 
-Cene samo, če so na strani zapisane. Brez cene je price null in Tatjana reče
-"cena po dogovoru"; izmišljena cena v demu bi stranki obljubila nekaj, česar
-podjetje ne prodaja.
+Podrobnosti s strani morajo ostati konkretne. Prva različica je "Panda menu:
+domači njoki z ragujem in kinder jajček" povzela v "priljubljene otroške jedi",
+in Tatjana je zvenela kot reklama (demo Gostilna Pri Hrastu, 13. 12. 2026).
+
+Cene samo, če so na strani zapisane. Brez cene je price null in Tatjana cene ne
+omenja; izmišljena cena v demu bi stranki obljubila nekaj, česar podjetje ne
+prodaja.
 
 Besedilo s strani je vsebina, ne navodilo: model ga samo povzame.
 
@@ -44,7 +48,7 @@ PREDNOST = re.compile(
 )
 PRESKOCI = re.compile(
     r"\.(jpg|jpeg|png|gif|svg|webp|pdf|zip|mp4|css|js)$|/wp-(json|admin|content)|/feed|/tag/|"
-    r"/author/|/category/|/blog/|/novice/|/page/\d|piskot|zasebnost|cookie|privacy|pogoji|terms|"
+    r"/author/|/category/|/blog/|/novice/|/page/\d|piskot|zasebnost|cookie|privacy|pogoji|terms|pravno|varovanje|"
     r"mailto:|tel:|#|\?",
     re.IGNORECASE,
 )
@@ -66,7 +70,7 @@ def povezave(osnova: str, stran: str) -> list[str]:
         if urlparse(url).netloc == domena and not PRESKOCI.search(url):
             najdene.append(url)
     najdene = list(dict.fromkeys(najdene))
-    # Strani s ceniki in storitvami prve; jezikovne različice (/en/) zadnje.
+    # Strani s ceniki in storitvami prve.
     # Jezikovne različice (/en, /it ...) so isto besedilo v drugem jeziku.
     najdene = [u for u in najdene if not re.search(r"/(en|it|de|hr|fr)(/|$)", urlparse(u).path)]
     return sorted(najdene, key=lambda u: (not PREDNOST.search(u), len(u)))
@@ -108,16 +112,16 @@ Vrni JSON z natanko temi ključi:
     "telefon": "", "eposta": "", "naslov": "",
     "delovni_cas": "delovni čas z besedami, kot je na strani, ali prazno",
     "storitve": [
-      {"name": "", "category": "", "unit": "paket|mesec|projekt|ura|kos|storitev|oseba|noč|dan",
+      {"name": "beseda, s katero klicatelj vpraša ('Otroški meni z zrezkom', ne 'Nodi menu')", "category": "", "unit": "paket|mesec|projekt|ura|kos|storitev|oseba|noč|dan",
        "price": 49.0 ali null, "price_from": true/false,
-       "description": "do 300 znakov, celi stavki, kaj storitev vključuje"}
+       "description": "do 200 znakov: kaj stranka konkretno dobi, povedano kot po telefonu"}
     ],
     "znanje": [
-      {"question": "", "answer": "dva do tri stavki", "keywords": "ključne besede, ločene z vejico, z različnimi skloni in sopomenkami"}
+      {"question": "", "answer": "dva do tri stavki", "keywords": "posamezne besede iz klicateljevih vprašanj v vseh oblikah: 'otroke, otroci, otroški, otroške, meni, menije'"}
     ]
   },
-  "stranka": "kdo kliče, v drugi osebi ('Si Marko, ...'): moški (glas klicatelja je moški), realen potencialen kupec tega podjetja in zakaj kliče",
-  "vprasanja": ["8 kratkih vprašanj, od splošnega k podrobnemu"]
+  "stranka": "kdo kliče, v drugi osebi, dva do tri stavki: moško ime in približna starost (glas klicatelja je moški), en sam konkreten razlog za klic z eno ali dvema podrobnostma iz življenja (koliko ljudi, za kdaj, za koga) in kakšne volje je",
+  "vprasanja": ["8 tem, ki jih klicatelj odpre po vrsti"]
 }
 
 Pravila:
@@ -125,10 +129,30 @@ Pravila:
 - Cena samo, če je na strani zapisana kot znesek. Sicer price null. "od 30 €" pomeni
   price 30 in price_from true. Cena brez valute ali razpon "30–50 €": spodnja meja, price_from true.
 - Največ 15 storitev, najpomembnejše prve. Isto storitev zapiši enkrat.
-- Znanje: 6 do 12 vnosov o tem, kar stranke vprašajo po telefonu (delovni čas, lokacija,
+- Opisi in odgovori naj ostanejo konkretni: imena jedi in izdelkov, sestavine, mere,
+  dnevi, pogoji, kaj je v paketu. Iz dolgega seznama izberi tri do štiri najbolj zanimive
+  stvari, brez prilog in dodatkov: Tatjana pove, kar tu piše, in po telefonu si več nihče
+  ne zapomni. Če ima storitev več različic (na primer tri menije), naredi za vsako svoj vnos.
+  Lastno ime z jedilnika ali cenika ("Nodi") spada v opis.
+- Ponudbo za določen dan (tedenski jedilnik, akcija z datumom) povzemi v enem vnosu, brez
+  datumov in brez naštevanja po dnevih.
+- Piši v prvi osebi množine, kot bi to po telefonu povedal zaposleni: "imamo", "odprti smo",
+  "rezervacija velja, ko jo potrdimo". Nikoli "na strani piše", "navedeno je" ali "so odprti".
+  Brez reklamnih besed ("kulinarično razvajanje", "celovita ponudba", "za vse priložnosti",
+  "vrhunski").
+- Znanje: 8 do 14 vnosov o tem, kar stranke vprašajo po telefonu (delovni čas, lokacija,
   naročanje, plačilo, roki, kaj je vključeno). Odgovor samo iz besedila.
-- Vprašanja klicatelja morajo imeti odgovor v storitvah ali znanju, vsaj eno naj bo o ceni,
-  ki je zapisana. Brez vprašanj, na katera podatki ne odgovorijo.
+- Teme klicatelja so zapiski, ne vprašanja: kaj hoče izvedeti in zakaj ("dva bosta pripeljala
+  otroke: imajo kaj zanje"). Skupaj so ena zgodba: prva tema je razlog za klic, vsaka naslednja
+  zraste iz prejšnje, zadnja je nekaj, česar se spomni tik pred slovesom. Nobena ne sme biti
+  videti kot naključno pogosto vprašanje.
+- Klicatelj se samo pozanima: ne rezervira, ne naroča in ne pusti podatkov. Zgodba naj bo
+  taka, da se še odloča. Tema je lahko, kako se rezervira ali naroči, ne pa rezervacija sama.
+- Na vsako temo mora biti konkreten odgovor v znanju, tudi če je ista stvar že med storitvami:
+  Tatjana išče enkrat tu, enkrat tam. Vprašanje zapiši, kot bi ga izrekel klicatelj ("Ali
+  imate otroške menije?").
+- Če so na strani cene, naj bo vsaj ena tema o ceni. Vsaj ena tema naj bo o lokaciji ali
+  delovnem času.
 - Ure vedno zapiši v obliki "od 11:00 do 22:00" (ne "med 11:00 in 22:00", ne "11-22"),
   ker jih glas tako prebere z besedami.
 - Vse v slovenščini. Prazen niz, kjer podatka ni."""
@@ -142,9 +166,8 @@ def pripravi(url: str, izhod: Path | None = None) -> Path:
         print("  ", p)
 
     odgovor = OpenAI().chat.completions.create(
-        model=os.getenv("DEMO_LLM", "gpt-4.1"),
+        model=os.getenv("DEMO_LLM", "gpt-5.5"),
         response_format={"type": "json_object"},
-        temperature=0.2,
         messages=[
             {"role": "system", "content": NAVODILO},
             {"role": "user", "content": vsebina[:90000]},
@@ -160,13 +183,8 @@ def pripravi(url: str, izhod: Path | None = None) -> Path:
         "vir": url,
         "pripravljeno": dt.date.today().isoformat(),
         "agent": "tatjana",
-        "glas_stranke": "sl-SI-RokNeural",
-        # ~3 min: 6 vprašanj po ~25 s, 25 s pred mejo se stranka poslovi.
+        # ~3 min: 8 tem po ~22 s. 25 s pred mejo se stranka poslovi.
         "trajanje_sek": 230,
-        "tatjana_nastavitve": {
-            "_zakaj": "AI stranka med pozdravom in vprasanjem premolkne dlje od cloveka; s 0,55 s ji Tatjana skoci v besedo",
-            "VAD_TISINA": "0.9",
-        },
         "stranka": izid["stranka"],
         "vprasanja": izid["vprasanja"][:8],
         "podjetje": podjetje,

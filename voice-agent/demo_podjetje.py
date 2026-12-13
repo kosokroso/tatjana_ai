@@ -12,6 +12,10 @@ ga ta modul ne zadeva.
 Iskanje posnema PHP (DirectMySQLAdapter): katalog po petčrkovnih korenih z AND,
 nato OR; baza znanja z mašili in pragom dveh zadetih besed. Če bi demo iskal
 bolje od produkcije, bi obljubljal več, kot agent zmore.
+
+Od produkcije se razlikuje v dveh stvareh, obe sta v promptu: naslov in delovni
+čas sta zapisana (_na_pamet), razdelek SLOG pa Tatjani pove, naj besedilo s strani
+pove po domače. Ko prideta v ai/agent-config.php, velja isto tudi za pravi klic.
 """
 
 from __future__ import annotations
@@ -37,6 +41,27 @@ TELEFONSKI_DODATEK = (
     "Napačno slišan naslov pomeni izgubljeno ponudbo.\n"
     "- Če česa ne slišiš dobro, prosi, naj ponovi, namesto da ugibaš.\n"
     "- Ne naštevaj več kot dveh storitev naenkrat. Po telefonu si tretje nihče ne zapomni.\n"
+)
+
+# Podatki demo podjetja so prepisani s spletne strani, zato je Tatjana govorila
+# kot reklama: "darilni boni za kulinarično razvajanje, primerni za različne
+# priložnosti" (demo Gostilna Pri Hrastu, 12. 12. 2026).
+SLOG = (
+    "\n## Kako zveniš v tem klicu\n"
+    "Kdor pokliče, hoče odgovor človeka, ne opisa s spletne strani. Podatki iz orodij so "
+    "prepisani s strani in so pisani, ne govorjeni.\n"
+    "- Isto povej po domače, kot bi povedala nekomu, ki stoji pred tabo. Reklamnih besed "
+    "(\"razvajanje\", \"celovita ponudba\", \"za različne priložnosti\") ne izgovori.\n"
+    "- Najprej kratek odgovor (\"Ja, imamo.\"), nato ena ali dve konkretni podrobnosti, ki "
+    "mu prideta prav.\n"
+    "- Naenkrat naštej največ tri stvari, brez prilog in dodatkov. Po telefonu si več nihče ne "
+    "zapomni. Ostalo povej, če vpraša.\n"
+    "- Upoštevaj, kar je povedal o sebi: koliko jih bo, kdo pride, za kdaj gre.\n"
+    "- Kadar je naravno, vprašaj nazaj eno kratko stvar, ne pa na koncu vsakega odgovora.\n"
+    "- O podjetju govori z \"mi\" in \"pri nas\". Njegovega imena po pozdravu ne ponavljaj.\n"
+    "- Uro povej z besedo in samo za dan, po katerem sprašuje: \"do desetih zvečer\", "
+    "\"od dvanajstih naprej\".\n"
+    "- Česar nimaš potrjenega, povej na kratko, enkrat in brez opravičevanja.\n"
 )
 
 MASILA = {
@@ -82,6 +107,23 @@ def _podrocja(p: dict) -> str:
     )
 
 
+def _na_pamet(p: dict) -> str:
+    """Naslov in delovni čas, ki ju sodelavka pove brez iskanja.
+
+    Vsak klic orodja prinese mašilo in premor. Na "kje pa ste?" nihče v gostilni
+    ne reče "trenutek, preverim". Prompt nastane ob vsakem klicu iz istega vira
+    kot orodje, zato podatek ne more zastarati.
+    """
+    vrstice = [f"- {ime}: {p[kljuc]}" for ime, kljuc in
+               (("Naslov", "naslov"), ("Delovni čas", "delovni_cas")) if p.get(kljuc)]
+    if not vrstice:
+        return ""
+    return (
+        "\n## Kar veš na pamet\n" + "\n".join(vrstice) + "\n"
+        "Na vprašanje o tem odgovori takoj, brez orodja.\n"
+    )
+
+
 def nastavitve() -> dict:
     p = podatki()
     ime, rodilnik, mestnik = p["ime"], p.get("ime_rodilnik") or p["ime"], p.get("ime_mestnik") or p["ime"]
@@ -103,16 +145,21 @@ def nastavitve() -> dict:
     prompt = re.sub(r"## Področja dela\n.*?(?=\n## )", _podrocja(p), prompt, flags=re.S)
     prompt = prompt.replace("Kreativnega spleta", rodilnik).replace("Kreativni Splet", ime)
 
+    if _na_pamet(p):
+        prompt = prompt.replace("Delovni čas preveri z orodjem — ne navajaj ga po spominu.",
+                                "Delovni čas je v razdelku \"Kar veš na pamet\".")
+
     prompt += TELEFONSKI_DODATEK
     prompt += (
         "\n## Za katero podjetje delaš\n"
         f"Delaš za podjetje {ime} in govoriš samo o njegovi ponudbi. "
         "Primeri v teh navodilih govorijo o spletnih straneh in AI optimizaciji; to so samo "
-        "primeri sloga in vedenja, ne naša ponudba. Kar stranka vpraša o ponudbi, cenah, "
-        "delovnem času ali poteku, preveri z orodjem. Česar orodje ne vrne, ne veš.\n"
+        "primeri sloga in vedenja, ne naša ponudba. Kar stranka vpraša o ponudbi, cenah "
+        "ali poteku, preveri z orodjem. Česar orodje ne vrne, ne veš.\n"
         "Kadar orodje vrne \"cena ni navedena\", cene ne omenjaj sama. Če stranka po njej "
         "vpraša, povej, da je nimaš pri roki in da jo potrdimo ob rezervaciji ali povpraševanju.\n"
     )
+    prompt += _na_pamet(p) + SLOG
     zdaj = dt.datetime.now()
     prompt += (
         f"\n## Trenutni čas\nDanes je {_DNEVI[zdaj.weekday()]}, {zdaj.day}. "

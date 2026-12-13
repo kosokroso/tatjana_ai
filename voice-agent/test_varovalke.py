@@ -8,8 +8,16 @@ klic sredi pogovora. Meja je bila dosežena tudi zato, ker je vsak "ja" štel
 kot obrat. Oboje se brez preizkusa ne opazi, ker se pokaže šele po telefonu.
 """
 
+import asyncio
+import time
+from types import SimpleNamespace
+
+from livekit.agents import DEFAULT_API_CONNECT_OPTIONS, AgentSession, tts
+from livekit.agents.voice import io
+
 from agent import (
     OBRATI_BREZ_ORODJA_PRIVZETO,
+    TelefonskiAsistent,
     _je_potrditev,
     _je_vprasanje,
     _povzetek_vsebuje_ime,
@@ -18,6 +26,7 @@ from agent import (
     je_podatek_stranke,
     je_samo_pritrditev,
     kljuc_vprasanja,
+    mašilo,
     opomba_nepotrjene_eposte,
     prosi_za_podatek,
 )
@@ -175,7 +184,76 @@ def preveri_nepotrjeno_eposto() -> None:
     assert len(opomba_nepotrjene_eposte("x", "", "041 234 567", "a" * 2000)) == 500
 
 
+class _Glas(tts.TTS):
+    """Pol sekunde tišine za vsak stavek, brez mreže."""
+
+    def __init__(self) -> None:
+        super().__init__(capabilities=tts.TTSCapabilities(streaming=False), sample_rate=24000, num_channels=1)
+
+    def synthesize(self, text, *, conn_options=DEFAULT_API_CONNECT_OPTIONS):
+        return _Tok(tts=self, input_text=text, conn_options=conn_options)
+
+
+class _Tok(tts.ChunkedStream):
+    async def _run(self, izhod) -> None:
+        izhod.initialize(request_id="preizkus", sample_rate=24000, num_channels=1, mime_type="audio/pcm")
+        izhod.push(b"\0\0" * 12000)
+        izhod.flush()
+
+
+class _Slusalka(io.AudioOutput):
+    """Predvaja v realnem času in si zapiše, kdaj se je kateri govor začel in končal."""
+
+    def __init__(self) -> None:
+        super().__init__(label="preizkus", capabilities=io.AudioOutputCapabilities(pause=False))
+        self.govori: list[list[float]] = []
+        self._dolzina = 0.0
+
+    async def capture_frame(self, okvir) -> None:
+        await super().capture_frame(okvir)
+        if not self._dolzina:
+            self.govori.append([time.perf_counter(), 0.0])
+            self.on_playback_started(created_at=time.time())
+        self._dolzina += okvir.duration
+
+    def flush(self) -> None:
+        super().flush()
+        if self._dolzina:
+            self._naloga = asyncio.create_task(self._konec(self.govori[-1], self._dolzina))
+            self._dolzina = 0.0
+
+    def clear_buffer(self) -> None:
+        pass
+
+    async def _konec(self, govor: list[float], dolzina: float) -> None:
+        await asyncio.sleep(max(0.0, govor[0] + dolzina - time.perf_counter()))
+        govor[1] = time.perf_counter()
+        self.on_playback_finished(playback_position=dolzina, interrupted=False)
+
+
+def preveri_premor_po_masilu() -> None:
+    # 12. 12. 2026 je mašilo čakalo samo nase: LiveKit ga v tts_node pošlje po
+    # kosih ("Moment, pogledam" in "."), koda pa je primerjala cel stavek. Pred
+    # vsakim odgovorom iz orodja je bilo 6 s tišine. Zato gre preizkus skozi
+    # pravo sejo in ne kliče premor_po_masilu naravnost.
+    async def potek() -> tuple[float, float]:
+        slusalka, asistent = _Slusalka(), TelefonskiAsistent("", "", "", "")
+        async with AgentSession(tts=_Glas()) as seja:
+            seja.output.audio = slusalka
+            await seja.start(asistent)
+            zacetek = time.perf_counter()
+            await mašilo(SimpleNamespace(session=seja), "isce", asistent._masilo_stanje)
+            await seja.say("Ja, imamo dva menija.").wait_for_playout()
+        (masilo_od, masilo_do), (odgovor_od, _) = slusalka.govori
+        return masilo_od - zacetek, odgovor_od - masilo_do
+
+    do_masila, premor = asyncio.run(potek())
+    assert do_masila < 1.5, f"mašilo se je oglasilo šele po {do_masila:.1f} s"
+    assert 1.0 < premor < 1.8, f"premor po mašilu je {premor:.1f} s, pričakovano 1,2 s"
+
+
 if __name__ == "__main__":
+    preveri_premor_po_masilu()
     preveri_izbiro_filtra()
     preveri_prosnjo_za_podatek()
     preveri_nepotrjeno_eposto()

@@ -237,7 +237,18 @@ MASILO_RAZMIK_SEK = 8.0
 # "po vsakem tem bi morala počakati 1-2 s"). Šteje od konca mašila: če je
 # orodje počasno in je tišina že nastala, se ne podaljša.
 PREMOR_PO_MASILU_SEK = float(os.getenv("PREMOR_PO_MASILU", "1.2"))
-VSA_MASILA = {m for moznosti in MAŠILA.values() for m in moznosti}
+_CRKE_MASIL = {re.sub(r"\W+", "", m).lower() for moznosti in MAŠILA.values() for m in moznosti}
+
+
+def je_masilo(besedilo: str) -> bool:
+    """Ali je govor, kolikor ga je že prišlo, mašilo.
+
+    Primerja samo črke: LiveKit kratek govor pošlje po kosih ("Moment, pogledam"
+    in "."). Primerjava s celim stavkom ga ni prepoznala, zato je mašilo čakalo
+    samo nase in pred odgovorom je bilo 6 s tišine (13. 12. 2026).
+    """
+    crke = re.sub(r"\W+", "", besedilo).lower()
+    return bool(crke) and any(m.startswith(crke) for m in _CRKE_MASIL)
 
 
 async def mašilo(context: RunContext, sklop: str, stanje: dict) -> None:
@@ -280,12 +291,13 @@ async def premor_po_masilu(stanje: dict) -> None:
         return
     try:
         if not rocaj.done():
-            await asyncio.wait_for(rocaj.wait_for_playout(), timeout=6.0)
+            # Najdaljše mašilo z začetkom glasu traja pod 3 s.
+            await asyncio.wait_for(rocaj.wait_for_playout(), timeout=4.0)
         ostane = PREMOR_PO_MASILU_SEK - (time.perf_counter() - stanje.get("konec", time.perf_counter()))
         if ostane > 0:
             await asyncio.sleep(ostane)
     except Exception as e:  # noqa: BLE001 — premor ne sme ustaviti odgovora
-        log.debug("premor po mašilu ni uspel: %s", e)
+        log.warning("premor po mašilu ni uspel: %r", e)
 
 
 # Nadomestki, ki jih model vpiše, kadar podatka nima. Zapisano povpraševanje s
@@ -722,7 +734,7 @@ class TelefonskiAsistent(Agent):
         tega ne zanesljivo prepreči — napaka ne nastane iz razumevanja, ampak iz
         izbire žetona, in se zgodi redko.
         """
-        besedilo: list[str] = []  # prvi kos besedila: ali je to mašilo
+        besedilo: list[str] = []  # kar je prišlo do prvega zvoka: ali je to mašilo
 
         async def ocisceno():
             # Naslov pride iz modela po kosih, zato ga je treba sestaviti nazaj,
@@ -745,8 +757,7 @@ class TelefonskiAsistent(Agent):
             dodatno = dodatno or (lambda s: s)
             ostanek = ""
             async for kos in text:
-                if not besedilo:
-                    besedilo.append(kos)
+                besedilo.append(kos)
                 popravljen = samo_latinica(kos)
                 if popravljen != kos:
                     log.warning("iz govora odstranjena tuja pisava: %r", kos)
@@ -769,7 +780,7 @@ class TelefonskiAsistent(Agent):
                 prvi = False
                 # Mašilo samo ne čaka nase. Vsak drug govor po mašilu počaka
                 # premor; prvi zvočni okvir pomeni, da je odgovor že pripravljen.
-                if not (besedilo and besedilo[0].strip() in VSA_MASILA):
+                if not je_masilo("".join(besedilo)):
                     await premor_po_masilu(getattr(self, "_masilo_stanje", {}))
             yield okvir
 
@@ -1499,6 +1510,11 @@ def izberi_glas():
                 dodatno["voice_settings"] = elevenlabs.VoiceSettings(
                     stability=float(stabilnost), similarity_boost=0.75
                 )
+            # Privzetek vtičnika (mp3_22050_32) za telefon zadošča. Posnetku za
+            # predstavitev da demo_klic.py boljšega, ker se stiskanje tam sliši.
+            zapis = os.getenv("ELEVEN_FORMAT")
+            if zapis:
+                dodatno["encoding"] = zapis
             return elevenlabs.TTS(
                 voice_id=os.getenv("ELEVEN_TTS_VOICE", "WwFMMxYWrkm6h88c7f0n"),
                 model=os.getenv("ELEVEN_TTS_MODEL", "eleven_v3_conversational"),
