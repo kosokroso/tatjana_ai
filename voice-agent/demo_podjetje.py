@@ -10,8 +10,8 @@ termin iz demo klica ne pride nikamor. Oblačni agent DEMO_PODJETJE nima, zato
 ga ta modul ne zadeva.
 
 Iskanje posnema PHP (DirectMySQLAdapter): katalog po petčrkovnih korenih z AND,
-nato OR; baza znanja z mašili in pragom dveh zadetih besed. Če bi demo iskal
-bolje od produkcije, bi obljubljal več, kot agent zmore.
+nato OR po številu zadetih besed; baza znanja z mašili in pragom dveh zadetih
+besed. Če bi demo iskal bolje od produkcije, bi obljubljal več, kot agent zmore.
 
 Od produkcije se razlikuje v dveh stvareh, obe sta v promptu: naslov in delovni
 čas sta zapisana (_na_pamet), razdelek SLOG pa Tatjani pove, naj besedilo s strani
@@ -24,6 +24,7 @@ import datetime as dt
 import json
 import os
 import re
+import unicodedata
 from pathlib import Path
 
 TU = Path(__file__).resolve().parent
@@ -69,6 +70,18 @@ MASILA = {
     "sem", "ste", "sta", "smo", "mi", "vi", "vas", "nas", "vam", "nam", "moj", "vaš", "pri",
     "zelo", "bi", "je", "so", "in", "za", "na", "se", "pa", "ki", "to", "ta", "me", "mu", "ga",
     "jo", "jih", "bil", "bilo", "bila", "bom", "bo",
+}
+
+# Samo pri katalogu; oba seznama sta enaka kot v DirectMySQLAdapter.
+MASILA_KATALOGA = {
+    "cena", "cene", "ceno", "cenik", "stane", "stanejo", "imate", "imam", "imamo", "ima",
+    "kakšen", "kakšna", "kakšno", "kakšne", "rad", "rada", "radi", "želim", "želimo", "zanima",
+    "prosim", "kot", "ter", "od", "do", "po", "iz", "ob", "en", "ena", "eno", "ne", "ni", "da",
+    "če", "še", "že", "ko", "si", "ker", "kar", "vse",
+}
+SPLOSNI_KORENI = {
+    "izdel", "podje", "potre", "stori", "ponud", "nov", "nova", "novo", "nove", "novi", "majhn",
+    "manjš",
 }
 
 ENOTE = {"paket": "paket", "mesec": "mesec", "projekt": "projekt", "ura": "uro",
@@ -184,7 +197,13 @@ def nastavitve() -> dict:
 
 def _koreni(niz: str) -> list[str]:
     deli = [d for d in re.split(r"[^\w]+", niz.lower()) if len(d) >= 2]
-    return list(dict.fromkeys(d[:5] for d in deli))[:6]
+    bistveni = [d for d in deli if d not in MASILA and d not in MASILA_KATALOGA]
+    return list(dict.fromkeys(d[:5] for d in (bistveni or deli)[:6]))
+
+
+def _brez_stresic(niz: str) -> str:
+    """MySQL (utf8mb4_unicode_ci) ne loči "š" od "s"."""
+    return "".join(z for z in unicodedata.normalize("NFD", niz.lower()) if not unicodedata.combining(z))
 
 
 def cena_za_govor(s: dict) -> str:
@@ -209,12 +228,17 @@ def _storitve(vsebina: dict) -> dict:
     koreni = _koreni(poizvedba)
     storitve = [s for s in podatki().get("storitve", []) if s.get("name")]
 
-    def zadene(s: dict, koren: str) -> bool:
-        return koren in f"{s['name']} {s.get('description', '')} {s.get('category', '')}".lower()
+    def tocke(s: dict, koren: str) -> int:
+        koren = _brez_stresic(koren)
+        if koren in _brez_stresic(s["name"]):
+            return 3
+        return int(koren in _brez_stresic(f"{s.get('description') or ''} {s.get('category') or ''}"))
 
-    zadetki = [s for s in storitve if koreni and all(zadene(s, k) for k in koreni)]
+    zadetki = [s for s in storitve if koreni and all(tocke(s, k) for k in koreni)]
     if not zadetki and len(koreni) > 1:
-        zadetki = [s for s in storitve if any(zadene(s, k) for k in koreni)]
+        bistveni = [k for k in koreni if k not in SPLOSNI_KORENI] or koreni
+        zadetki = [s for s in storitve if any(tocke(s, k) for k in bistveni)]
+        zadetki.sort(key=lambda s: -sum(tocke(s, k) for k in koreni))
     meja = 5 if vsebina.get("action", "search") == "search" else 3
     if not zadetki:
         return _ni(f'Za "{poizvedba}" ni zadetkov v katalogu.')

@@ -7,6 +7,33 @@
  */
 final class DirectMySQLAdapter implements AdapterInterface
 {
+    /** Besede, ki se ujamejo z vsem in ne povejo, kaj stranka išče. */
+    private const MASILA = [
+        'ali', 'kaj', 'kako', 'kje', 'kdaj', 'kdo', 'zakaj', 'koliko',
+        'tudi', 'samo', 'lahko', 'sem', 'ste', 'sta', 'smo', 'mi', 'vi',
+        'vas', 'nas', 'vam', 'nam', 'moj', 'vaš', 'vas', 'pri', 'zelo',
+        'bi', 'je', 'so', 'in', 'za', 'na', 'se', 'pa', 'ki', 'to', 'ta',
+        'me', 'mu', 'ga', 'jo', 'jih', 'bil', 'bilo', 'bila', 'bom', 'bo',
+    ];
+
+    /** Enako, a samo pri katalogu: s temi stranka vpraša po ceni ali ponudbi. */
+    private const MASILA_KATALOGA = [
+        'cena', 'cene', 'ceno', 'cenik', 'stane', 'stanejo', 'imate', 'imam',
+        'imamo', 'ima', 'kakšen', 'kakšna', 'kakšno', 'kakšne', 'rad', 'rada',
+        'radi', 'želim', 'želimo', 'zanima', 'prosim', 'kot', 'ter', 'od',
+        'do', 'po', 'iz', 'ob', 'en', 'ena', 'eno', 'ne', 'ni', 'da', 'če',
+        'še', 'že', 'ko', 'si', 'ker', 'kar', 'vse',
+    ];
+
+    /**
+     * Koreni besed, ki ustrezajo skoraj vsaki storitvi ("izdelava", "podjetje").
+     * Vrstni red izboljšajo, sami pa niso razlog, da je storitev zadetek.
+     */
+    private const SPLOSNI_KORENI = [
+        'izdel', 'podje', 'potre', 'stori', 'ponud', 'nov', 'nova', 'novo',
+        'nove', 'novi', 'majhn', 'manjš',
+    ];
+
     /** @var PDO|null */
     private $pdo = null;
     /** @var array */
@@ -74,14 +101,27 @@ final class DirectMySQLAdapter implements AdapterInterface
         $rows = $this->runProductSearch($tokens, $category, $limit, 'AND');
         if (!$rows && count($tokens) > 1) {
             // Če ni zadetka, popustimo — stranka je morda dodala odvečne besede.
-            $rows = $this->runProductSearch($tokens, $category, $limit, 'OR');
+            // Zadeta mora biti vsaj ena, ki pove, kaj išče: na "izdelava nakita
+            // za podjetje" je "ni zadetkov" boljši odgovor od petih storitev, ki
+            // omenjajo podjetja.
+            $bistveni = array_values(array_diff($tokens, self::SPLOSNI_KORENI)) ?: $tokens;
+            $rows = $this->runProductSearch($bistveni, $category, $limit, 'OR', $tokens);
         }
 
         return array_map([$this, 'mapProduct'], $rows);
     }
 
-    private function runProductSearch(array $tokens, ?string $category, int $limit, string $glue): array
-    {
+    /**
+     * @param string[] $tokens     izrazi, ki jih mora storitev vsebovati: vse (AND) ali vsaj enega (OR)
+     * @param string[] $razvrstiPo izrazi, po katerih se zadetki razvrstijo; brez njih odločata zaloga in cena
+     */
+    private function runProductSearch(
+        array $tokens,
+        ?string $category,
+        int $limit,
+        string $glue,
+        array $razvrstiPo = []
+    ): array {
         $where  = ['active = 1'];
         $params = [];
 
@@ -109,11 +149,30 @@ final class DirectMySQLAdapter implements AdapterInterface
             $params[':category'] = $category;
         }
 
+        // Pri OR zadene že ena beseda, zato šteje, koliko jih je zadetih; ime pove
+        // več kot opis. Samo po ceni je "spletna trgovina za prodajo čevljev" vrnila
+        // pet najcenejših storitev, trgovine pa ne (13. 12. 2026). Točkuje baza in ne
+        // PHP, ker njena primerjava ne loči "š" od "s", katalog pa je pisan oboje.
+        $tocke = [];
+        foreach ($razvrstiPo as $i => $token) {
+            $keyName = ':r' . $i . 'n';
+            $keyDesc = ':r' . $i . 'd';
+            $keyCat  = ':r' . $i . 'c';
+            $tocke[] = "(CASE WHEN name LIKE {$keyName} THEN 3"
+                . " WHEN description LIKE {$keyDesc} OR category LIKE {$keyCat} THEN 1 ELSE 0 END)";
+
+            $value            = '%' . $token . '%';
+            $params[$keyName] = $value;
+            $params[$keyDesc] = $value;
+            $params[$keyCat]  = $value;
+        }
+        $najprej = $tocke ? '(' . implode(' + ', $tocke) . ') DESC, ' : '';
+
         // Storitve brez objavljene cene (NULL) naj pridejo na konec, ne na zacetek.
         $sql = 'SELECT id, name, category, unit, price_per_unit, price_from, stock_quantity, description
                 FROM ' . $this->table('products') . '
                 WHERE ' . implode(' AND ', $where) . '
-                ORDER BY (stock_quantity > 0) DESC, (price_per_unit IS NULL) ASC, price_per_unit ASC
+                ORDER BY ' . $najprej . '(stock_quantity > 0) DESC, (price_per_unit IS NULL) ASC, price_per_unit ASC
                 LIMIT ' . (int) $limit;
 
         try {
@@ -391,15 +450,25 @@ final class DirectMySQLAdapter implements AdapterInterface
      * Skrajšanje na prvih 5 znakov ("bukovih" -> "bukov", "peletov" -> "pelet")
      * pokrije večino sklonov brez pravega lematizatorja.
      *
+     * Mašila izpusti. "cena spletne strani" je vrnila AI optimizacijo za 600 €
+     * ("ločena postavka" v opisu za bazo vsebuje "cena"), spletne strani za 399 €
+     * pa ne (13. 12. 2026). Če so v nizu samo mašila, obdrži vsa.
+     *
      * @return string[]
      */
     private function tokenize(string $query): array
     {
         $query  = mb_strtolower(trim($query));
         $parts  = preg_split('/[^\p{L}\p{N}]+/u', $query, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $bistvene = array_filter(
+            $parts,
+            static fn($p) => mb_strlen($p) >= 2
+                && !in_array($p, self::MASILA, true)
+                && !in_array($p, self::MASILA_KATALOGA, true)
+        );
         $tokens = [];
 
-        foreach ($parts as $part) {
+        foreach ($bistvene ?: $parts as $part) {
             if (mb_strlen($part) < 2) {
                 continue;
             }
@@ -421,17 +490,9 @@ final class DirectMySQLAdapter implements AdapterInterface
         // "Ali delate tudi za društva" se je ujelo z zapisom "Ali delate tudi za
         // stranke izven vaše okolice", ki govori o geografiji — asistent je nato
         // trdil, da delajo za društva, česar ni vedel nihče.
-        $masila = [
-            'ali', 'kaj', 'kako', 'kje', 'kdaj', 'kdo', 'zakaj', 'koliko',
-            'tudi', 'samo', 'lahko', 'sem', 'ste', 'sta', 'smo', 'mi', 'vi',
-            'vas', 'nas', 'vam', 'nam', 'moj', 'vaš', 'vas', 'pri', 'zelo',
-            'bi', 'je', 'so', 'in', 'za', 'na', 'se', 'pa', 'ki', 'to', 'ta',
-            'me', 'mu', 'ga', 'jo', 'jih', 'bil', 'bilo', 'bila', 'bom', 'bo',
-        ];
-
         $besede = array_filter(
             $besede,
-            static fn($b) => mb_strlen($b) >= 4 && !in_array($b, $masila, true)
+            static fn($b) => mb_strlen($b) >= 4 && !in_array($b, self::MASILA, true)
         );
         $besede = array_slice(array_values(array_unique($besede)), 0, 6);
 
