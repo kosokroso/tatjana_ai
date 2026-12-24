@@ -9,6 +9,7 @@ kot obrat. Oboje se brez preizkusa ne opazi, ker se pokaže šele po telefonu.
 """
 
 import asyncio
+import os
 import time
 from types import SimpleNamespace
 
@@ -250,6 +251,62 @@ async def preveri_oddajo_povprasevanja() -> None:
         agent.poklici_orodje, agent.mašilo = prej
 
 
+async def _v_glas(razred, besedilo: str, velikost: int) -> list[str]:
+    """Kaj gre v glas, kadar besedilo pride iz modela po kosih. Element na kos."""
+    kosi: list[str] = [""]
+
+    async def model():
+        for i in range(0, len(besedilo), velikost):
+            yield besedilo[i : i + velikost]
+            kosi.append("")
+
+    async def glas(_agent, izhod, _nastavitve):
+        async for del_besedila in izhod:
+            kosi[-1] += del_besedila
+        return
+        yield
+
+    asistent = SimpleNamespace(eposta_podjetja="info@primer.si", _masilo_stanje={})
+    asistent.izgovori_dodatno = lambda b: TelefonskiAsistent.izgovori_dodatno(asistent, b)
+    prej = agent.Agent.default.tts_node
+    agent.Agent.default.tts_node = staticmethod(glas)
+    try:
+        async for _ in razred.tts_node(asistent, model(), None):
+            pass
+    finally:
+        agent.Agent.default.tts_node = prej
+    return kosi
+
+
+async def preveri_naslov_po_kosih() -> None:
+    """V klicu besedilo ne pride v enem kosu. Do 24. 12. 2026 je bila "janez" že v
+    glasu, ko je prišla "pika", zato narekovan naslov ni bil nikoli črkovan."""
+    from restavracija import RestavracijskiAsistent as Restavracija
+
+    # Kot na obeh številkah; sicer izid določa .env tistega, ki preizkus zažene.
+    os.environ["CRKE_MALE"] = "1"
+    crkovano = "j, a, n, e, z, pika, n, o, v, a, k afna gmail pika com"
+    for besedilo, pricakovano in (
+        ("Vaš naslov je janez pika novak afna gmail pika com, drži?", crkovano),
+        ("Vaš naslov je janez.novak@gmail.com, drži?", crkovano),
+        ("Zabeležila sem. Naslov janez pika novak afna gmail pika com. Drži?", crkovano),
+        ("Naslov je janez pika novak afna gmail pika com", crkovano),
+        ("Pišite na info afna primer pika si, prosim.", "info afna primer pika si"),
+        ("Cena je 800 evrov plus DDV. Vas zanima?", "osemsto evrov plus"),
+    ):
+        v_enem = "".join(await _v_glas(TelefonskiAsistent, besedilo, 10_000))
+        assert pricakovano in v_enem, v_enem
+        for razred in (TelefonskiAsistent, Restavracija):
+            for velikost in (1, 2, 4, 5, 9, 17):
+                po_kosih = "".join(await _v_glas(razred, besedilo, velikost))
+                assert po_kosih == v_enem, (razred.__name__, velikost, po_kosih, v_enem)
+
+    # Čakanje na naslov ne sme zadržati konca povedi: glas začne govoriti šele, ko
+    # ima celo, zato bi vsaka beseda več podaljšala tišino pred odgovorom.
+    kosi = await _v_glas(TelefonskiAsistent, "Dober dan. Kako vam lahko pomagam?", 1)
+    assert "".join(kosi[: len("Dober dan. ")]) == "Dober dan. ", kosi
+
+
 def preveri_privzeto_mejo() -> None:
     # Meja 10 je odložila zdrav klic. Nižja vrednost je regresija.
     assert OBRATI_BREZ_ORODJA_PRIVZETO >= 20, OBRATI_BREZ_ORODJA_PRIVZETO
@@ -398,6 +455,7 @@ if __name__ == "__main__":
     preveri_vprasanja()
     preveri_potrditve()
     asyncio.run(preveri_oddajo_povprasevanja())
+    asyncio.run(preveri_naslov_po_kosih())
     preveri_kljuc()
     preveri_privzeto_mejo()
     print("vse v redu")

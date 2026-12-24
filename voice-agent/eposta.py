@@ -184,6 +184,29 @@ def izgovori_eposte(
     )
 
 
+_BESEDA_PRED_LOCILOM = re.compile(
+    r"\w+\s+(?:pika|ika|tika|ilka|vezaj|podčrtaj|podcrtaj|plus|afna)\b", re.IGNORECASE
+)
+_ZADNJA_BESEDA = re.compile(r"\w+\s+$")
+_KONEC_POVEDI = re.compile(r"[.!?;:](?=\s)")
+
+
+def meja_pred_naslovom(besedilo: str, meja: int) -> int:
+    """Skrajša mejo za govor, da narekovan naslov ne gre v glas po delih.
+
+    "janez pika novak afna gmail pika com" pride iz modela po kosih. Dokler ni
+    cel, ga `izgovori_eposte` ne prepozna, kar je že v glasu, pa se ne da vrniti.
+    Zato zadnja cela beseda počaka, ali ji sledi "pika" ali "afna"; če sledi,
+    počaka vse do konca povedi. Konca povedi ne zadrži nikoli. -1 pomeni čakaj.
+    """
+    pripravljeno = besedilo[: meja + 1]
+    konci = [u.end() for u in _KONEC_POVEDI.finditer(pripravljeno)]
+    zacetek = konci[-1] if konci else 0
+    poved = pripravljeno[zacetek:]
+    zadrzi = _BESEDA_PRED_LOCILOM.search(poved) or _ZADNJA_BESEDA.search(poved)
+    return zacetek + zadrzi.start() - 1 if zadrzi else meja
+
+
 def _v_zapisano(ujeto: "re.Match[str]") -> str:
     """Govorjeno obliko prevede v zapisano, da jo zna prebrati `_izgovor`."""
     naslov, _ = popravi_naslov(ujeto.group(0))

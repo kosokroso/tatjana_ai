@@ -636,6 +636,15 @@ navodilu pa model piše naslov z afno kot znakom. Zaporedja navadnih besed pred
 afno nalašč ne ujame ("Slišala sem janez afna …") — raje brez črkovanja kot
 napačen naslov.
 
+**Tudi popravljen vzorec v klicu ni prijel** (popravljeno 24. 12. 2026). Besedilo
+iz modela pride po kosih in `tts_node` je v glas spuščal vsako celo besedo sproti.
+Ko je prišla "pika", je bil "janez" že izgovorjen, zato naslov z besedami ni bil
+nikoli črkovan. Preizkus s celim stavkom tega ni pokazal. Zdaj `meja_pred_naslovom`
+zadrži eno celo besedo in ob "pika" ali "afna" počaka do konca povedi; konca
+povedi ne zadrži. Prompt je hkrati zahteval branje z besedami, navodilo v
+`agent.py` pa zapis z @. Zdaj oba zahtevata zapis z @. Preizkus po kosih:
+`voice-agent/test_varovalke.py`.
+
 **"pika" se po telefonu izgubi kot "ika", "tika", "ilka"** (trije klici 22. 10.).
 Začetni "p" je šibak kot "s". `ZNAKI` jih zdaj bere kot piko, model ima isto v
 navodilu. Napačna razlaga je poceni, ker gre naslov nazaj po črkah; izpuščena

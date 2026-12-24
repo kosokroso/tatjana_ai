@@ -19,6 +19,8 @@ Zadnja posodobitev: 19. 11. 2026
             rezervo v Azure (tudi pri restavracijskem agentu)
       - [x] "Ne, ni prav" in "Prav, ampak …" nista več potrditev povpraševanja ali
             termina; naslov, ki ga stranka ni slišala, se ne zapiše
+      - [x] Naslov, ki ga model napiše z besedami, gre v glas po črkah tudi v
+            pravem klicu; prompt zahteva zapis z @
       - [ ] Vpiši `TELEFON_PODJETJA` v skrivnosti obeh agentov, po enega z
             `--secrets TELEFON_PODJETJA=...` (brez `--overwrite`). Brez njega
             opravičilo številke ne pove.

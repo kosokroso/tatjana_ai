@@ -42,7 +42,7 @@ from livekit.agents import (
 )
 from livekit.plugins import azure, openai, silero
 
-from eposta import izgovori_eposte, popravi_naslov, prebran_naslov
+from eposta import izgovori_eposte, meja_pred_naslovom, popravi_naslov, prebran_naslov
 from izgovorjava import besedilo_za_govor, meja_za_govor
 
 load_dotenv()
@@ -793,8 +793,8 @@ class TelefonskiAsistent(Agent):
             # Naslov pride iz modela po kosih, zato ga je treba sestaviti nazaj,
             # preden ga preberemo z besedami: Azurin glas sicer prebere
             # "janez.novak@gmail.com" kot eno besedo in afne ne izgovori.
-            # Zadržimo samo zadnjo nedokončano besedo — zamik je ena beseda, ne
-            # cel odgovor.
+            # Zadržimo zadnjo nedokončano besedo in eno celo pred njo ("janez", ki
+            # mu lahko sledi "pika") — zamik je beseda, ne cel odgovor.
             #
             # Naslov podjetja gre z besedami: stranki ga ni treba preverjati,
             # črkovan pa bi bil dolg kot naslov stranke.
@@ -815,7 +815,7 @@ class TelefonskiAsistent(Agent):
                 if popravljen != kos:
                     log.warning("iz govora odstranjena tuja pisava: %r", kos)
                 ostanek += popravljen
-                meja = meja_za_govor(ostanek, celi_stavki)
+                meja = meja_pred_naslovom(ostanek, meja_za_govor(ostanek, celi_stavki))
                 if meja == -1:
                     continue
                 zdaj, ostanek = ostanek[: meja + 1], ostanek[meja + 1 :]
