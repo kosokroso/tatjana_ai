@@ -111,6 +111,7 @@ class Klic:
         self.glas_visi = self.glavni_visi = self.model_visi = False
         self.glas_zamudi = 0  # koliko povedi naj se prvič izteče, nato pa uspe
         self.odgovor_modela = "Seveda, povejte mi več. "
+        self.najprej_orodje = False
         # Kar agent pričakuje od JobContext.
         self.room = self.job = None
 
@@ -245,6 +246,14 @@ def pripravi(klic: Klic):
                 raise APITimeoutError()
             if klic.pade("model_pada"):
                 raise APIConnectionError("model ne dela")
+            if klic.najprej_orodje:
+                klic.najprej_orodje, klic.model_pada = False, 4
+                self._event_ch.send_nowait(llm.ChatChunk(id="1", delta=llm.ChoiceDelta(
+                    role="assistant", tool_calls=[llm.FunctionToolCall(
+                        name="search_services", arguments='{"query": "spletna stran"}', call_id="1"
+                    )],
+                )))
+                return
             self._event_ch.send_nowait(llm.ChatChunk(
                 id="1", delta=llm.ChoiceDelta(role="assistant", content=klic.odgovor_modela)
             ))
@@ -395,6 +404,17 @@ async def k2_model_sredi(klic):
     agent = pripravi(klic)
     await agent.vstopna_tocka(klic)
     await _model_sredi(klic, NASTAVITVE["business_phone"])
+
+
+async def k2_model_po_orodju(klic):
+    # Orodje uspe, odgovor po njem pa ne: stranka je slišala "Trenutek, preverim".
+    agent = pripravi(klic)
+    await agent.vstopna_tocka(klic)
+    klic.najprej_orodje = True
+    klic.seja.generate_reply(user_input="Koliko stane spletna stran")
+    assert await _pocakaj(lambda: PONOVI in klic.vse, 15), f"tišina po orodju: {klic.slisano}"
+    await _stranka(klic, "Koliko stane spletna stran")
+    assert "povejte mi več" in klic.vse and klic.konec is None, (klic.slisano, klic.konec)
 
 
 async def k2_model_brez_odziva(klic):
