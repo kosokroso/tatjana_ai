@@ -771,12 +771,20 @@ zapisano v promptu in je vsaj enkrat odpovedalo.
 | napoved preveze čaka največ 4 s | `predaj_cloveku` | ročica govora se ni razrešila in REFER je odšel 11 s prepozno |
 | konec klica zahteva pravi pozdrav | `koncaj_pogovor` | klic se je končal z "V redu." |
 | povpraševanje zahteva potrditev | `submit_inquiry` + `InquiryTool` | oddal je takoj, ko je izvedel ime |
+| potrditev je brez pridržka | `_je_potrditev` (povpraševanje in termin) | do 24. 12. 2026 je veljala ena pritrdilna beseda, zato tudi "Ne, ni prav" |
+| naslov je stranka slišala | `_stranka_je_slisala` | povzetek z imenom ne pove, na kateri naslov gre ponudba |
 | nadomestki v poljih se zavrnejo | `submit_inquiry` | vpisal je "ime priimek" |
 | `verify` mora biti kontakt | `lookup_project` | klical je z "111" |
 | štetje ponovitev | `on_user_turn_completed` | pravilo v promptu je ob četrtem vprašanju spregledal |
 | obrati brez orodja | `on_user_turn_completed` | različne ubeseditve razbijejo štetje ponovitev |
 | tuje pisave iz govora | `tts_node` | napaka ne nastane iz razumevanja, ampak iz izbire žetona |
 | meje klicev | `ai/call-guard.php` | števci morajo preživeti ponovni zagon replike |
+
+Potrditev z neznano besedo ("Ja, kar dejte to noter") in naslov, ki ga v
+povedanem ne prepoznamo, ustavita zapis samo enkrat: stranka sliši en povzetek
+več, v drugo gre zapis skozi. Zanikanje, "ampak" in popravek ne gredo skozi
+nikoli. Seznam besed je ločen od restavracijskega, ker tam potrjuje tudi
+"odpovej". Preizkus: `voice-agent/test_varovalke.py`.
 
 ### Kaj je odprto
 

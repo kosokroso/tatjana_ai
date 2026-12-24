@@ -109,6 +109,25 @@ LOCILA_IZGOVOR = {".": "pika", "-": "vezaj", "_": "podčrtaj", "+": "plus"}
 # glasu, ki jo bere angleško ("ti", "aj") — 11. 10. 2026 je Azure tako bral.
 
 
+def prebran_naslov(besedilo: str, naslov: str) -> bool | None:
+    """Ali je v povedanem ta naslov. None pomeni, da v njem ni nobenega naslova.
+
+    Model naslov zapiše na tri načine: "janez.novak@gmail.com", "janez pika novak
+    afna gmail pika com" ali po črkah z vejicami. Stranka v vseh treh sliši isto.
+    """
+    nizko = (besedilo or "").lower()
+    zapisani = {n.lower() for n in NASLOV_V_BESEDILU.findall(nizko)}
+    if zapisani:
+        return naslov.lower() in zapisani
+    if "afna" not in nizko:
+        return None
+    locila = {izgovor: znak for znak, izgovor in LOCILA_IZGOVOR.items()} | {"afna": "@", "minus": "-"}
+    strnjeno = "".join(
+        locila.get(beseda, beseda) for beseda in re.findall(r"\w+|[^\w\s,]", nizko)
+    )
+    return naslov.lower() in strnjeno
+
+
 def je_naslov(naslov: str) -> bool:
     """Ali je to sploh e-poštni naslov in ne telefonska številka ali "aaa"."""
     return bool(NASLOV.match(naslov.strip().lower()))

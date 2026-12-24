@@ -42,7 +42,7 @@ from livekit.agents import (
 )
 from livekit.plugins import azure, openai, silero
 
-from eposta import izgovori_eposte, popravi_naslov
+from eposta import izgovori_eposte, popravi_naslov, prebran_naslov
 from izgovorjava import besedilo_za_govor, meja_za_govor
 
 load_dotenv()
@@ -419,9 +419,30 @@ def _je_nadomestek(vrednost: str) -> bool:
 
 POTRDITVE_BESEDE = {
     "ja", "jaa", "da", "drži", "drzi", "potrdim", "potrjujem", "potrjeno",
-    "prav", "velja", "seveda", "točno", "tocno", "ok", "okej", "tako",
+    "prav", "velja", "seveda", "točno", "tocno", "ok", "okej", "tako", "pravilno",
+    # Klic 28. 11. 2026 v restavracijo: prepis je "ja" zapisal kot "Yes."
+    "yes", "yeah", "yep", "okay",
 }
 POTRDITVE_ZVEZE = ("tako je", "v redu", "se strinjam", "kar oddaj")
+# Besede, ki potrditev smejo spremljati, same pa niso potrditev. Seznam je ločen
+# od restavracijskega v miza_pravila.py, ker tam potrjuje tudi "odpovej".
+POTRDITVE_POLNILA = {
+    "v", "redu", "vredu", "je", "to", "se", "strinjam", "vse", "kar", "naj", "bo", "no", "pa",
+    "hvala", "lepa", "lepo", "najlepša", "prosim", "lahko", "res", "sem", "smo", "mi", "vam", "vas",
+    "super", "odlično", "odlicno", "dobro", "fino", "perfektno", "popolnoma", "vsekakor", "absolutno",
+    "mhm", "aha", "ajde", "ajd", "daj", "dajte", "dajmo", "gremo", "naprej", "ustreza", "odgovarja",
+    "oddate", "oddamo", "pošlji", "pošljite", "pošljete", "zabeležite", "zapišite", "vpišite", "shranite",
+    "rezerviraj", "rezervirajte", "rezervirate", "uredite", "povpraševanje", "ponudbo", "termin",
+}
+# Besede, ob katerih "ja" ali "prav" ni potrditev: zanikanje, pridržek, popravek.
+PRIDRZKI = {
+    "ne", "nee", "ni", "niso", "nisem", "nismo", "nisi", "nikakor", "nočem", "nocem",
+    "ampak", "vendar", "toda", "samo", "raje", "razen", "namesto", "brez", "oziroma", "pač", "pac",
+    "še", "narobe", "manjka", "trenutek", "moment", "čakaj", "čakajte", "počakaj", "počakajte", "pocakaj",
+}
+PRIDRZKI_ZACETKI = (
+    "napač", "napak", "drug", "sprem", "poprav", "dodaj", "dodat", "zamenj", "odpove", "prekli",
+)
 
 
 def _besede(besedilo: str) -> list[str]:
@@ -431,15 +452,32 @@ def _besede(besedilo: str) -> list[str]:
     return cisto.split()
 
 
-def _je_potrditev(besedilo: str) -> bool:
-    """Ali je to, kar je stranka nazadnje izgovorila, potrditev povzetka."""
+def _je_potrditev(besedilo: str, strogo: bool = True) -> bool:
+    """Ali je to, kar je stranka nazadnje izgovorila, potrditev povzetka.
+
+    Do 24. 12. 2026 je zadoščala ena pritrdilna beseda kjer koli v stavku, zato so
+    kot potrditev veljali "Ne, ni prav", "Ne drži" in "Prav, ampak telefon je drug".
+
+    `strogo` zavrne tudi pritrdilen odgovor z besedo, ki je ne poznamo ("Ja,
+    spletno trgovino"), ker lahko nosi spremembo. Pridržek ne velja nikoli.
+    """
     cisto = " ".join(_besede(besedilo))
-    if any(zveza in cisto for zveza in POTRDITVE_ZVEZE):
-        return True
-    return any(
-        beseda in POTRDITVE_BESEDE or beseda.startswith("oddaj")
-        for beseda in cisto.split()
-    )
+    # Odgovora na "Želite še kaj spremeniti?", ki potrjujeta z nikalnico:
+    # "Ne, vse je v redu" in "Ja, nič drugega".
+    cisto = re.sub(r"^(ne|nič)( hvala)? (?=vse\b)", "", cisto)
+    cisto = re.sub(r"\bnič (drugega|več)\b", "", cisto)
+    besede = cisto.split()
+
+    if je_narekovanje_eposte(besedilo) or any(
+        b in PRIDRZKI or b in VPRASALNICE or b.startswith(PRIDRZKI_ZACETKI) or any(z.isdigit() for z in b)
+        for b in besede
+    ):
+        return False
+
+    pritrdilne = [b for b in besede if b in POTRDITVE_BESEDE or b.startswith("oddaj")]
+    if not pritrdilne and not any(zveza in cisto for zveza in POTRDITVE_ZVEZE):
+        return False
+    return not strogo or all(b in pritrdilne or b in POTRDITVE_POLNILA for b in besede)
 
 
 # Vprašalnice, ki jih ni mogoče zamenjati za kaj drugega. "ali" in "a" nista
@@ -649,6 +687,9 @@ class TelefonskiAsistent(Agent):
         # ne držimo odprtega proti njegovi presoji — tišina v slušalki je slabša
         # od enega neodgovorjenega vprašanja.
         self._konec_zavrnjen = False
+        # Česa smo stranko pred zapisom že še enkrat vprašali in koliko obratov je
+        # imela takrat. Glej _ze_vprasano.
+        self._vprasano: dict[str, int] = {}
         # Obrati, v katerih ni bilo nobenega klica orodja. Pogovor, ki jih
         # nakopiči, se ne premakne nikamor: vljudnostna vprašanja, splošno
         # znanje, ponavljanje z drugimi besedami. Števec se ob vsakem orodju
@@ -828,6 +869,46 @@ class TelefonskiAsistent(Agent):
         """Klic orodja pomeni, da se pogovor premika. Števec se postavi nazaj."""
         self._brez_orodja = 0
 
+    def _ze_vprasano(self, cesa: str, context: RunContext) -> bool:
+        """Ali smo stranko o tem že vprašali in je medtem spet kaj rekla.
+
+        Zapora, ki ne pozna prave besede ali zapisa, sme stati en ponovljen
+        povzetek, ne pa stranke ujeti v zanko. Brez novega obrata stranke ne
+        velja, sicer bi jo model obšel s takojšnjim drugim klicem orodja.
+        """
+        obrati = sum(1 for v in _zgodovina(context) if getattr(v, "role", None) == "user")
+        return obrati > self._vprasano.setdefault(cesa, obrati)
+
+    def _ni_potrjeno(self, context: RunContext) -> bool:
+        """Ali zadnji obrat stranke ne dovoli zapisa."""
+        zadnje = _zadnje_od_stranke(context)
+        if not zadnje or _je_potrditev(zadnje):
+            return False
+        return not (_je_potrditev(zadnje, strogo=False) and self._ze_vprasano("potrditev", context))
+
+    def _stranka_je_slisala(self, naslov: str, context: RunContext) -> bool:
+        """Ali je bil stranki nazadnje prebran prav ta e-poštni naslov.
+
+        Ni nujno, da v zadnjem povzetku: naslov je lahko potrdila že prej. Šteje
+        samo, kar je bilo povedano pred njenim zadnjim obratom.
+        """
+        vnosi = _zgodovina(context)
+        while vnosi and getattr(vnosi[-1], "role", None) != "user":
+            vnosi.pop()
+        for vnos in reversed(vnosi):
+            if getattr(vnos, "role", None) != "assistant":
+                continue
+            besedilo = besedilo_sporocila(vnos)
+            prebran = prebran_naslov(besedilo, naslov)
+            if prebran:
+                return True
+            # Naslov podjetja ni naslov stranke.
+            if prebran is False and not (
+                self.eposta_podjetja and prebran_naslov(besedilo, self.eposta_podjetja)
+            ):
+                return False
+        return False
+
     def _preveri_eposto(self, email: str | None) -> tuple[str, dict | None]:
         """Vrne (naslov, napaka). Napaka je odgovor orodja, ki ga vrneš modelu.
 
@@ -1001,8 +1082,7 @@ class TelefonskiAsistent(Agent):
         # Ista zapora kot pri povpraševanju: rezervacija je zapis, ki ga stranka
         # dobi po e-pošti in ga sodelavec upošteva v koledarju. Brez izrecne
         # potrditve zadnjega ponovljenega termina ga ni.
-        zadnje_od_stranke = _zadnje_od_stranke(context)
-        if zadnje_od_stranke and not _je_potrditev(zadnje_od_stranke):
+        if self._ni_potrjeno(context):
             return {
                 "success": False,
                 "data": None,
@@ -1117,9 +1197,8 @@ class TelefonskiAsistent(Agent):
         # ponytail: nabor potrditev je kratek in jezikovno preprost. Nenavadna
         # potrditev pomeni en odvečen povzetek, nikoli napačen zapis — taka
         # napaka je poceni, obratna ni. Ko se v dnevnikih pokaže potrditev, ki
-        # je nabor ne ujame, jo dodaj v POTRDITVE_BESEDE ali POTRDITVE_ZVEZE.
-        zadnje_od_stranke = _zadnje_od_stranke(context)
-        if zadnje_od_stranke and not _je_potrditev(zadnje_od_stranke):
+        # je nabor ne ujame, jo dodaj v POTRDITVE_BESEDE ali POTRDITVE_POLNILA.
+        if self._ni_potrjeno(context):
             return {
                 "success": False,
                 "data": None,
@@ -1145,6 +1224,28 @@ class TelefonskiAsistent(Agent):
                     "Preberi nazaj ime, e-pošto in kaj stranka potrebuje, nato počakaj "
                     "na potrditev. Potrditev prejšnjega povzetka ne velja za podatke, "
                     "ki jih je stranka povedala za njim."
+                ),
+            }
+
+        # Ime samo ne pove, na kateri naslov gre ponudba. Model je v polje že
+        # zapisal naslov, ki ga stranka ni slišala. Kadar naslova ne prepoznamo v
+        # povedanem, ga prosimo prebrati še enkrat, potem pa povpraševanja zaradi
+        # tega ne zadržujemo več.
+        naslov, _ = popravi_naslov(email or "")
+        if (
+            naslov
+            and not eposta_nepotrjena
+            and _zgodovina(context)
+            and not self._stranka_je_slisala(naslov, context)
+            and not self._ze_vprasano(naslov, context)
+        ):
+            return {
+                "success": False,
+                "data": None,
+                "error": f"Naslova {naslov} stranka še ni slišala.",
+                "naslednji_korak": (
+                    f"Preberi stranki nazaj naslov {naslov}, počakaj na potrditev, nato "
+                    f"pokliči to orodje znova in v polje email vpiši natanko {naslov}."
                 ),
             }
 

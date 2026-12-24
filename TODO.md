@@ -17,6 +17,8 @@ Zadnja posodobitev: 19. 11. 2026
       - [x] Brez nastavitev s strežnika se Tatjana opraviči in odloži
       - [x] Odpoved glasu ali modela med klicem ni več tišina; ElevenLabs ima
             rezervo v Azure (tudi pri restavracijskem agentu)
+      - [x] "Ne, ni prav" in "Prav, ampak …" nista več potrditev povpraševanja ali
+            termina; naslov, ki ga stranka ni slišala, se ne zapiše
       - [ ] Vpiši `TELEFON_PODJETJA` v skrivnosti obeh agentov, po enega z
             `--secrets TELEFON_PODJETJA=...` (brez `--overwrite`). Brez njega
             opravičilo številke ne pove.

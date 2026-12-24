@@ -12,9 +12,10 @@ import asyncio
 import time
 from types import SimpleNamespace
 
-from livekit.agents import DEFAULT_API_CONNECT_OPTIONS, AgentSession, tts
+from livekit.agents import DEFAULT_API_CONNECT_OPTIONS, AgentSession, llm, tts
 from livekit.agents.voice import io
 
+import agent
 from agent import (
     OBRATI_BREZ_ORODJA_PRIVZETO,
     TelefonskiAsistent,
@@ -108,10 +109,145 @@ def preveri_potrditve() -> None:
     ):
         assert not _je_potrditev(besedilo), besedilo
 
+    # Do 24. 12. 2026 je zadoščala ena pritrdilna beseda kjer koli v stavku.
+    for besedilo in (
+        "Ne, ni prav.",
+        "Ne drži.",
+        "Seveda ne.",
+        "Ni v redu.",
+        "To ni tako.",
+        "Ne potrjujem.",
+        "Ne oddajte še.",
+        "Ne, še ne oddajte.",
+        "Prav, ampak e-pošta je druga.",
+        "Prav, ampak telefon je drug.",
+        "Ja, ampak e-pošta je napačna.",
+        "Ne, ni v redu, popravite priimek.",
+        "Ja, samo priimek je Zupančič.",
+        "Ja, še blog dodajte.",
+        "Ja, koliko pa to stane?",
+        "Ja, telefon je 041 234 568.",
+        "Ja, marko pika zupan afna gmail pika com.",
+        "Ja, spletno trgovino.",
+        "Ne, vse je narobe.",
+        "Odpovej.",
+    ):
+        assert not _je_potrditev(besedilo), besedilo
+
+    # Kar je veljalo doslej, mora veljati še naprej.
+    for besedilo in (
+        "Ja, tako je.",
+        "Kar oddajte.",
+        "Oddajte, prosim.",
+        "Ja, kar pošljite.",
+        "Ja, lahko oddate.",
+        "Ja, nič drugega.",
+        "Ne, vse je v redu.",
+        "Ja, vse je prav, hvala lepa.",
+        "Ja, seveda, kar oddajte povpraševanje.",
+        "Drži, hvala.",
+        "Ja ja, to je to.",
+        "Ja, potrjujem, rezervirajte.",
+        "Mhm, ja.",
+    ):
+        assert _je_potrditev(besedilo), besedilo
+
     # Povzetek mora vsebovati ime, drugače potrditev ne pove, kaj je potrjeno.
     assert _povzetek_vsebuje_ime("Torej Marko Zupan, 041 234 567, prav?", "Marko Zupan")
     assert not _povzetek_vsebuje_ime("Torej 041 234 567, prav?", "Marko Zupan")
     assert not _povzetek_vsebuje_ime("", "Marko Zupan")
+
+
+async def preveri_oddajo_povprasevanja() -> None:
+    """Orodje samo: kaj stranka sliši in reče, preden gre zapis na strežnik."""
+    poslano: list[dict] = []
+
+    async def orodje(_ime, vsebina):
+        poslano.append(vsebina)
+        return {"success": True, "data": {"inquiry_number": "P-1"}, "error": None}
+
+    async def tiho(*_, **__):
+        return None
+
+    prej = agent.poklici_orodje, agent.mašilo
+    agent.poklici_orodje, agent.mašilo = orodje, tiho
+    naslov = "marko.zupan@gmail.com"
+
+    class Pogovor:
+        def __init__(self, *vrstice: str) -> None:
+            self.asistent = TelefonskiAsistent("", "+38641234567")
+            self.vnosi: list = []
+            self.dodaj(*vrstice)
+
+        def dodaj(self, *vrstice: str) -> None:
+            for vrstica in vrstice:
+                kdo, besedilo = vrstica.split(": ", 1)
+                vloga = "assistant" if kdo == "T" else "user"
+                self.vnosi.append(llm.ChatMessage(role=vloga, content=[besedilo]))
+
+        async def oddaj(self, **drugace) -> bool:
+            okolje = SimpleNamespace(session=SimpleNamespace(history=SimpleNamespace(items=self.vnosi)))
+            podatki = {"name": "Marko Zupan", "phone": "", "email": naslov, "potrjeno": True, **drugace}
+            izid = await self.asistent.submit_inquiry(okolje, **podatki)
+            assert izid["success"] or izid["naslednji_korak"], izid
+            return izid["success"]
+
+    povzetek = f"T: Torej Marko Zupan, {naslov}, spletna stran. Oddam?"
+    try:
+        # Naslov je lahko zapisan na vsak način, ki ga stranka sliši kot naslov.
+        for zapis in (
+            naslov,
+            "marko pika zupan afna gmail pika com",
+            "M, A, R, K, O, pika, Z, U, P, A, N, afna gmail pika com",
+        ):
+            assert await Pogovor(f"T: Torej Marko Zupan, {zapis}. Oddam?", "S: Ja, tako je.").oddaj(), zapis
+
+        for odgovor in ("Ne, ni prav.", "Prav, ampak telefon je drug."):
+            p = Pogovor(povzetek, f"S: {odgovor}")
+            assert not await p.oddaj() and not await p.oddaj(), odgovor
+            # Zavrnitev ostane zavrnitev tudi, ko jo stranka ponovi.
+            p.dodaj(povzetek, f"S: {odgovor}")
+            assert not await p.oddaj(), odgovor
+        # Zavrnjeni pogovori niso ničesar zapisali.
+        assert len(poslano) == 3, poslano
+
+        # Pritrdilen odgovor z neznano besedo: enkrat povprašamo še enkrat, v
+        # zanko pa stranke ne spravimo. Isti odgovor brez novega obrata ne velja.
+        p = Pogovor(povzetek, "S: Ja, kar dejte to noter.")
+        assert not await p.oddaj() and not await p.oddaj()
+        p.dodaj(povzetek, "S: Ja, kar dejte to noter.")
+        assert await p.oddaj()
+
+        # Naslov, ki ga stranka ni slišala, se ne zapiše.
+        p = Pogovor("T: Torej Marko Zupan, spletna stran. Oddam?", "S: Ja.")
+        assert not await p.oddaj() and not await p.oddaj()
+        p.dodaj(povzetek, "S: Ja, tako je.")
+        assert await p.oddaj()
+
+        # Prebran je bil drug naslov, kot ga hoče zapisati model.
+        p = Pogovor(povzetek, "S: Ja.")
+        assert not await p.oddaj(email="marko.zupan@siol.net")
+        # Velja zadnji prebrani naslov, ne prejšnji.
+        p = Pogovor(povzetek, "S: Ne, siol.", "T: Marko Zupan, marko.zupan@siol.net. Prav?", "S: Ja.")
+        assert not await p.oddaj()
+        assert await p.oddaj(email="marko.zupan@siol.net")
+
+        # Naslov potrjen prej, zadnji povzetek ga ne ponovi: ni razlog za zavrnitev.
+        assert await Pogovor(
+            f"T: Vaš naslov je {naslov}. Drži?", "S: Drži.",
+            "T: Torej Marko Zupan, spletna stran. Oddam?", "S: Ja.",
+        ).oddaj()
+
+        # Če zapisa ne prepoznamo tudi v drugo, povpraševanja ne izgubimo.
+        p = Pogovor("T: Marko Zupan, marko zupan pri google pošti. Prav?", "S: Ja.")
+        assert not await p.oddaj()
+        p.dodaj("T: Marko Zupan, marko zupan pri google pošti. Prav?", "S: Ja.")
+        assert await p.oddaj()
+
+        # Brez zgodovine zapora ne drži: povpraševanje ne sme pasti zaradi dnevnika.
+        assert await Pogovor().oddaj()
+    finally:
+        agent.poklici_orodje, agent.mašilo = prej
 
 
 def preveri_privzeto_mejo() -> None:
@@ -261,6 +397,7 @@ if __name__ == "__main__":
     preveri_podatke_stranke()
     preveri_vprasanja()
     preveri_potrditve()
+    asyncio.run(preveri_oddajo_povprasevanja())
     preveri_kljuc()
     preveri_privzeto_mejo()
     print("vse v redu")
