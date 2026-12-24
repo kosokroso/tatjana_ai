@@ -203,7 +203,8 @@ stranko se spremenijo tri vrstice.
 - `voice-agent/scenarios-ai.yaml` — ločen nabor za kampanjo o AI storitvah
 - `voice-agent/scenarios-napadi.yaml` — 16 napadalnih scenarijev (razdelek 6)
 - `voice-agent/test_eposta.py`, `voice-agent/test_varovalke.py` — enotski testi agenta
-- `voice-agent/test_izpad.py` — izpad strežnika med klicem, z lažnimi ponudniki
+- `voice-agent/test_izpad.py` — izpad strežnika, glasu ali modela med klicem, z lažnimi ponudniki
+- `voice-agent/test_predloga.py` — `.env.example` pozna vse, kar bere koda, z vrednostmi delujočih številk
 - `voice-agent/.env.v2`, `voice-agent/livekit-v2.toml` — nastavitve druge številke (razdelek 7)
 - `sql/schema.sql` — samo struktura, brez podatkov; `ai-storitve.sql`,
   `storitve-znanje.sql`, `nero.sql`, `delovni-cas-24-7.sql` so vsebina za uvoz
@@ -765,6 +766,10 @@ imata iste vrednosti modela in prepisa (`.env` in `.env.v2`).
 poti je klic poslabšalo in ugotoviti se ni dalo, katera je kriva. Celotna pot je
 bila vrnjena na `b777fc8` in znova grajena po eni — tako je nastala zgornja
 tabela.
+
+Predloga `voice-agent/.env.example` mora imeti iste vrednosti kot delujoči
+številki, ker nova stranka začne z njo. Novo stikalo v kodi brez vrstice v
+predlogi ustavi `test_predloga.py`.
 
 ### Varovala, ki jih drži koda in ne prompt
 
