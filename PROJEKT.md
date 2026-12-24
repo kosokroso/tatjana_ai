@@ -418,9 +418,9 @@ Vrnitev na Azure je `TTS_PONUDNIK=azure` in isti ukaz. Brez deploya.
 prek te poti je potrjen isti dan; povprečen TTFB iz nadzorne plošče ElevenLabs
 je 0,306 s, Azure je imel 529 ms.
 
-**Če ElevenLabs odpove, klicatelj sliši tišino.** `izberi_glas()` na Azure
-preklopi samo, kadar `ELEVEN_API_KEY` manjka — napake med klicem ne ujame.
-Vrnitev je zato ročna in traja toliko kot `update-secrets`.
+**Če ElevenLabs odpove, govor prevzame Azure** (od 24. 12. 2026, `GlasZRezervo`),
+kadar je v skrivnostih agenta tudi `AZURE_SPEECH_KEY`. Prej je klicatelj slišal
+tišino. Ob daljšem izpadu je trajna vrnitev na Azure še vedno ročna.
 
 **Ime.** Prompt in pozdrav prideta s strežnika z imenom iz `ASSISTANT_NAME`.
 `IME_ASISTENTKE` v agentu to ime zamenja v obeh, zato isti strežnik služi obema
