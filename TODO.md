@@ -15,6 +15,8 @@ Zadnja posodobitev: 19. 11. 2026
 - [ ] **Popravki 24. 12. 2026, veja `popravki-audit`, še neobjavljeni.**
       Preizkus: `cd voice-agent; python test_izpad.py`.
       - [x] Brez nastavitev s strežnika se Tatjana opraviči in odloži
+      - [x] Odpoved glasu ali modela med klicem ni več tišina; ElevenLabs ima
+            rezervo v Azure (tudi pri restavracijskem agentu)
       - [ ] Vpiši `TELEFON_PODJETJA` v skrivnosti obeh agentov, po enega z
             `--secrets TELEFON_PODJETJA=...` (brez `--overwrite`). Brez njega
             opravičilo številke ne pove.

@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 import types
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
@@ -105,6 +106,11 @@ class Klic:
         self.slisano: list[tuple[float, str]] = []
         self.konec: float | None = None
         self.seja = None
+        # Stikala za lažnega ponudnika: koliko poskusov naj še pade (-1 = vsi).
+        self.glas_pada = self.rezerva_pada = self.model_pada = 0
+        self.glas_visi = self.glavni_visi = self.model_visi = False
+        self.glas_zamudi = 0  # koliko povedi naj se prvič izteče, nato pa uspe
+        self.odgovor_modela = "Seveda, povejte mi več. "
         # Kar agent pričakuje od JobContext.
         self.room = self.job = None
 
@@ -113,6 +119,13 @@ class Klic:
 
     def slisi(self, besedilo: str) -> None:
         self.slisano.append((self.cas(), besedilo))
+
+    def pade(self, stikalo: str) -> bool:
+        """Ali naj ta poskus pade; šteje poskuse navzdol."""
+        preostalo = getattr(self, stikalo)
+        if preostalo > 0:
+            setattr(self, stikalo, preostalo - 1)
+        return preostalo != 0
 
     @property
     def vse(self) -> str:
@@ -165,7 +178,7 @@ def pripravi(klic: Klic):
     _nadomesti_blokirani_modul()
     logging.disable(logging.CRITICAL)
 
-    from livekit.agents import inference
+    from livekit.agents import APIConnectionError, APITimeoutError, inference, llm, tts
     from livekit.agents.voice import AgentSession
 
     import agent
@@ -173,12 +186,72 @@ def pripravi(klic: Klic):
 
     class Tok(lazno._Tok):
         async def _run(self, izhod) -> None:
+            if klic.glas_visi:
+                await asyncio.sleep(self._conn_options.timeout)
+                raise APITimeoutError()
+            if klic.pade(self._tts.stikalo):
+                raise APIConnectionError("glas ne dela")
+            if klic.glas_zamudi and "Druga" in self._input_text:
+                klic.glas_zamudi -= 1
+                await asyncio.sleep(0.2)  # prva poved se medtem že predvaja
+                raise APITimeoutError()
             await super()._run(izhod)
-            klic.slisi(self._input_text)
+            klic.slisi(self._tts.oznaka + self._input_text)
 
     class Glas(lazno._Glas):
+        stikalo, oznaka = "glas_pada", ""
+
         def synthesize(self, text, *, conn_options=lazno.DEFAULT_API_CONNECT_OPTIONS):
             return Tok(tts=self, input_text=text, conn_options=conn_options)
+
+    class RezervniGlas(Glas):
+        stikalo, oznaka = "rezerva_pada", "(rezerva) "
+
+    class TekociTok(tts.SynthesizeStream):
+        async def _run(self, izhod) -> None:
+            izhod.initialize(
+                request_id="1", sample_rate=22050, num_channels=1, mime_type="audio/pcm", stream=True
+            )
+            izhod.start_segment(segment_id="1")
+            besedilo = "".join([k async for k in self._input_ch if isinstance(k, str)])
+            self._mark_started()
+            if klic.glavni_visi:
+                await asyncio.sleep(self._conn_options.timeout)
+                raise APITimeoutError()
+            if klic.pade("glas_pada"):
+                raise APIConnectionError("glas ne dela")
+            izhod.push(b"\0\0" * 11025)
+            izhod.end_segment()
+            klic.slisi(besedilo)
+
+    class TekociGlas(tts.TTS):
+        """Kot ElevenLabs: besedilo sprejema sproti in ima drugo frekvenco kot rezerva."""
+
+        def __init__(self) -> None:
+            super().__init__(
+                capabilities=tts.TTSCapabilities(streaming=True), sample_rate=22050, num_channels=1
+            )
+
+        def synthesize(self, text, **_):
+            raise NotImplementedError
+
+        def stream(self, *, conn_options=lazno.DEFAULT_API_CONNECT_OPTIONS):
+            return TekociTok(tts=self, conn_options=conn_options)
+
+    class Odgovor(llm.LLMStream):
+        async def _run(self) -> None:
+            if klic.model_visi:
+                await asyncio.sleep(self._conn_options.timeout)
+                raise APITimeoutError()
+            if klic.pade("model_pada"):
+                raise APIConnectionError("model ne dela")
+            self._event_ch.send_nowait(llm.ChatChunk(
+                id="1", delta=llm.ChoiceDelta(role="assistant", content=klic.odgovor_modela)
+            ))
+
+    class Model(llm.LLM):
+        def chat(self, *, chat_ctx, tools=None, conn_options=lazno.DEFAULT_API_CONNECT_OPTIONS, **_):
+            return Odgovor(self, chat_ctx=chat_ctx, tools=tools or [], conn_options=conn_options)
 
     class Seja(AgentSession):
         """Prava seja, le da zvok ne gre v sobo LiveKit."""
@@ -189,7 +262,12 @@ def pripravi(klic: Klic):
             return await super().start(agent=agent)
 
     agent.AgentSession = Seja
-    agent.izberi_glas = Glas
+    agent.openai = SimpleNamespace(LLM=lambda **_: Model())
+    if SCENARIJ.startswith("k2-rezerva"):
+        agent.glavni_glas, agent.azure_glas = TekociGlas, RezervniGlas
+        os.environ["TTS_PONUDNIK"] = "elevenlabs"
+    else:
+        agent.izberi_glas = Glas
     agent.izberi_prepis = lambda kljucne=None: None
     agent.zaznavalnik_govora = lambda: inference.VAD()
     klic.zacetek = time.perf_counter()  # uvoz knjižnic ni del klica
@@ -255,6 +333,216 @@ async def zdrav_klic(klic):
     assert klic.konec is None
 
 
+# ---------- K2: glas ali model odpove med klicem ----------
+
+PONOVI = "Lahko, prosim, ponovite?"
+
+
+async def _stranka(klic: Klic, besedilo: str, cakaj: float = 30) -> None:
+    """Obrat stranke. Vrne se, ko je odgovor končan ali je klica konec."""
+    rocica = klic.seja.generate_reply(user_input=besedilo)
+    await _pocakaj(lambda: rocica.done() or klic.konec is not None, cakaj)
+    await asyncio.sleep(1.5)  # da pride na vrsto stavek, ki ga sproži napaka
+
+
+async def k2_glas_pozdrav(klic):
+    agent = pripravi(klic)
+    klic.glas_pada = -1
+    await agent.vstopna_tocka(klic)
+    assert await _pocakaj(lambda: klic.konec is not None, 12), "tišina: soba po 12 s še odprta"
+
+
+async def k2_glas_pozdrav_kratka_motnja(klic):
+    # Prvi stavek propade v celoti, nato glas spet dela. Klicatelj mora slišati
+    # pozdrav (v njem je obvestilo o snemanju), klic pa se ne sme končati.
+    agent = pripravi(klic)
+    klic.glas_pada = 4
+    await agent.vstopna_tocka(klic)
+    assert await _pocakaj(lambda: NASTAVITVE["greeting"] in klic.vse, 5), klic.slisano
+    await _stranka(klic, "Zanima me spletna stran")
+    assert "povejte mi več" in klic.vse and klic.konec is None, (klic.slisano, klic.konec)
+
+
+async def k2_glas_brez_odziva(klic):
+    agent = pripravi(klic)
+    klic.glas_visi = True
+    naloga = asyncio.create_task(agent.vstopna_tocka(klic))
+    assert await _pocakaj(lambda: klic.konec is not None, 25), "tišina: soba po 25 s še odprta"
+    naloga.cancel()
+
+
+async def k2_glas_sredi(klic):
+    agent = pripravi(klic)
+    await agent.vstopna_tocka(klic)
+    klic.glas_pada = -1
+    od = klic.cas()
+    await _stranka(klic, "Zanima me spletna stran")
+    assert await _pocakaj(lambda: klic.konec is not None, 10), "tišina: soba še odprta"
+    assert klic.konec - od < 12, klic.konec - od
+
+
+async def _model_sredi(klic: Klic, telefon: str) -> None:
+    klic.model_pada = -1
+    await _stranka(klic, "Zanima me spletna stran")
+    assert PONOVI in klic.vse, f"po prvi napaki tišina: {klic.slisano}"
+    assert klic.konec is None, "ena napaka modela ne sme končati klica"
+    await _stranka(klic, "Spletna stran")
+    assert await _pocakaj(lambda: klic.konec is not None, 6), "soba je ostala odprta"
+    assert telefon in klic.vse and "Lep pozdrav" in klic.vse, klic.slisano
+
+
+async def k2_model_sredi(klic):
+    agent = pripravi(klic)
+    await agent.vstopna_tocka(klic)
+    await _model_sredi(klic, NASTAVITVE["business_phone"])
+
+
+async def k2_model_brez_odziva(klic):
+    agent = pripravi(klic)
+    await agent.vstopna_tocka(klic)
+    klic.model_visi = True
+    od = klic.cas()
+    klic.seja.generate_reply(user_input="Zanima me spletna stran")
+    assert await _pocakaj(lambda: PONOVI in klic.vse, 24), f"po {klic.cas() - od:.0f} s še tišina"
+
+
+async def k2_model_dve_loceni_motnji(klic):
+    # Napaki, med katerima je model odgovoril, se ne seštejeta.
+    agent = pripravi(klic)
+    await agent.vstopna_tocka(klic)
+    for obrat in range(2):
+        klic.model_pada = 4
+        await _stranka(klic, f"Zanima me spletna stran {obrat}")
+        await _stranka(klic, f"Spletna stran {obrat}")
+    assert klic.vse.count(PONOVI) == 2 and klic.vse.count("povejte mi več") == 2, klic.slisano
+    assert klic.konec is None, "zdrav klic se je končal"
+
+
+async def k2_ogrevanje_pade(klic):
+    # Ogrevanje predpomnilnika kliče isti model, klicatelj pa še ni nič vprašal.
+    agent = pripravi(klic)
+    os.environ["OGREJ_PROMPT"] = "1"
+    klic.model_pada = 4
+    await agent.vstopna_tocka(klic)
+    await asyncio.sleep(6)
+    assert [b for _, b in klic.slisano] == [NASTAVITVE["greeting"]], klic.slisano
+    await _stranka(klic, "Zanima me spletna stran")
+    assert "povejte mi več" in klic.vse and klic.konec is None, klic.slisano
+
+
+async def k2_iztek_sredi_dolgega_odgovora(klic):
+    # Med dolgim odgovorom ena poved zamudi in v drugo uspe. Klicatelj ves čas
+    # posluša, zato to ni razlog za konec klica.
+    agent = pripravi(klic)
+    agent.PREDOLGA_TISINA_SEKUND = 0
+    await agent.vstopna_tocka(klic)
+    klic.odgovor_modela = "To je prva poved odgovora. Druga poved odgovora je tukaj. "
+    klic.glas_zamudi = 1
+    await _stranka(klic, "Zanima me spletna stran")
+    assert klic.konec is None, "zdrav klic se je končal"
+    assert "Druga poved" in klic.vse and "Oprostite" not in klic.vse, klic.slisano
+
+
+async def k2_tuja_napaka_ne_prekine_govora(klic):
+    # Zapoznela napaka ogrevanja pride, medtem ko Tatjana že govori.
+    agent = pripravi(klic)
+    from livekit.agents import APITimeoutError, ErrorEvent, llm
+
+    agent.PREDOLGA_TISINA_SEKUND = 0
+    await agent.vstopna_tocka(klic)
+    rocica = klic.seja.generate_reply(user_input="Zanima me spletna stran")
+    assert await _pocakaj(lambda: klic.seja.agent_state == "speaking", 5)
+    klic.seja.emit("error", ErrorEvent(source=None, error=llm.LLMError(
+        timestamp=0.0, label="ogrevanje", error=APITimeoutError(), recoverable=True
+    )))
+    await _pocakaj(rocica.done, 5)
+    assert not rocica.interrupted and "Oprostite" not in klic.vse, klic.slisano
+
+
+async def k2_rezerva_prevzame(klic):
+    agent = pripravi(klic)
+    klic.glas_pada = -1
+    await agent.vstopna_tocka(klic)
+    await _stranka(klic, "Zanima me spletna stran")
+    assert klic.slisano and all(b.startswith("(rezerva)") for _, b in klic.slisano), klic.slisano
+    assert klic.slisano[0][0] < 2, f"rezerva se je oglasila šele po {klic.slisano[0][0]:.1f} s"
+    assert "tukaj Tatjana" in klic.vse and "povejte mi več" in klic.vse, klic.slisano
+    assert klic.konec is None
+
+
+async def k2_rezerva_ob_glasu_brez_odziva(klic):
+    agent = pripravi(klic)
+    klic.glavni_visi = True
+    await agent.vstopna_tocka(klic)
+    assert klic.slisano and klic.slisano[0][0] < 12, klic.slisano
+    od = klic.cas()
+    await _stranka(klic, "Zanima me spletna stran")
+    assert "povejte mi več" in klic.vse and klic.konec is None, (klic.slisano, klic.konec)
+    # Glas, ki je enkrat odpovedal, se v naslednjem obratu ne čaka znova.
+    assert klic.slisano[-1][0] - od < 2, klic.slisano
+
+
+async def k2_rezerva_molci_ko_glavni_dela(klic):
+    agent = pripravi(klic)
+    klic.glas_pada = 1  # ena prekinjena povezava še ni razlog za drug glas
+    await agent.vstopna_tocka(klic)
+    await _stranka(klic, "Zanima me spletna stran")
+    assert "rezerva" not in klic.vse and "povejte mi več" in klic.vse, klic.slisano
+
+
+async def k2_rezerva_odpove_oboje(klic):
+    agent = pripravi(klic)
+    klic.glas_pada = klic.rezerva_pada = -1
+    await agent.vstopna_tocka(klic)
+    assert await _pocakaj(lambda: klic.konec is not None, 12), "tišina: soba še odprta"
+
+
+async def k2_seja_zaprta_zaradi_napake(klic):
+    # Tudi prepis (STT) po več napakah zapre sejo. Soba mora slediti.
+    agent = pripravi(klic)
+    from livekit.agents import CloseReason
+
+    await agent.vstopna_tocka(klic)
+    await klic.seja._aclose_impl(reason=CloseReason.ERROR)
+    assert await _pocakaj(lambda: klic.konec is not None, 3), "seja zaprta, soba odprta"
+
+
+# ---------- restavracijski agent si deli glas in ravnanje ob napaki ----------
+
+
+def _miza(klic: Klic):
+    agent = pripravi(klic)
+    import restavracija
+
+    async def miza(pot, _):
+        if pot == "info":
+            return {"ok": True, "restaurant": "Primer", "phone": TELEFON, "now": "2026-12-24 10:00"}
+        return {"ok": True, "menu": []}
+
+    restavracija.miza, restavracija.openai = miza, agent.openai
+    restavracija.AgentSession = agent.AgentSession
+    return restavracija
+
+
+async def miza_zdrav_klic(klic):
+    await _miza(klic).vstopna_tocka(klic)
+    await _stranka(klic, "Rad bi rezerviral mizo")
+    assert "povejte mi več" in klic.vse and "Oprostite" not in klic.vse, klic.slisano
+    assert klic.konec is None
+
+
+async def miza_glas_pozdrav(klic):
+    restavracija = _miza(klic)
+    klic.glas_pada = -1
+    await restavracija.vstopna_tocka(klic)
+    assert await _pocakaj(lambda: klic.konec is not None, 12), "tišina: soba še odprta"
+
+
+async def miza_model_sredi(klic):
+    await _miza(klic).vstopna_tocka(klic)
+    await _model_sredi(klic, TELEFON)
+
+
 SCENARIJI = {
     ime.replace("_", "-"): f
     for ime, f in list(globals().items())
@@ -277,22 +565,24 @@ def _en_scenarij() -> int:
     os._exit(izid)  # lažne seje in strežnik ne smejo zadrževati izhoda
 
 
+def _v_procesu(ime: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, os.path.abspath(__file__), ime],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+    )
+
+
 def _vsi() -> int:
-    procesi = {
-        ime: subprocess.Popen(
-            [sys.executable, os.path.abspath(__file__), ime],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"},
-        )
-        for ime in SCENARIJI
-    }
     padlo = 0
-    for ime, proces in procesi.items():
-        izpis = proces.communicate()[0]
-        print(("  ok  " if proces.returncode == 0 else "NAPAKA ") + ime)
-        if proces.returncode:
-            padlo += 1
-            print("        " + izpis.strip().replace("\n", "\n        "))
+    # Scenariji večinoma čakajo. Več kot osem hkrati pa preobremeni uvoz knjižnic
+    # in izmerjeni časi ne veljajo več.
+    with ThreadPoolExecutor(max_workers=8) as bazen:
+        for ime, proces in zip(SCENARIJI, bazen.map(_v_procesu, SCENARIJI)):
+            print(("  ok  " if proces.returncode == 0 else "NAPAKA ") + ime)
+            if proces.returncode:
+                padlo += 1
+                print("        " + proces.stdout.strip().replace("\n", "\n        "))
     print("vse v redu" if not padlo else f"{padlo} neuspešnih")
     return 1 if padlo else 0
 

@@ -702,6 +702,10 @@ server.setup_fnc = tatjana.ogrej_proces
 
 @server.rtc_session(agent_name=os.getenv("AGENT_IME", "tatjana-miza"))
 async def vstopna_tocka(ctx: agents.JobContext) -> None:
+    await tatjana.ali_odlozi(ctx, vodi_klic(ctx))
+
+
+async def vodi_klic(ctx: agents.JobContext) -> None:
     zacetek_klica = time.perf_counter()
     # Meni vzporedno z info: imena jedi rabi prepis že za prvo poved gosta.
     info, (klicatelj, _identiteta), meni_odgovor = await asyncio.gather(
@@ -743,6 +747,8 @@ async def vstopna_tocka(ctx: agents.JobContext) -> None:
         (info.get("phone") or "").strip(),
         meni,
     )
+    pozdrav = sestavi_pozdrav(info.get("greeting"), info.get("restaurant"))
+    tatjana.spremljaj_napake(ctx, session, asistent, (info.get("phone") or "").strip(), pozdrav)
     await session.start(room=ctx.room, agent=asistent)
     tatjana.meritev("priprava_klica", zacetek_klica)
 
@@ -761,7 +767,7 @@ async def vstopna_tocka(ctx: agents.JobContext) -> None:
         await tatjana.odlozi(ctx)
         return
 
-    await session.say(sestavi_pozdrav(info.get("greeting"), info.get("restaurant")))
+    await session.say(pozdrav)
 
     sekund_max = int(vratar.get("max_seconds") or os.getenv("KLIC_MAX_SEK", "600"))
     nadzor = asyncio.create_task(tatjana.straza(ctx, session, sekund_max, "Hvala za klic in lep pozdrav."))

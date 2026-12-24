@@ -275,6 +275,24 @@ telefon iz `TELEFON_PODJETJA` in odloži. Brez nastavitev se ne pogovarja: model
 bi ugibal, za koga dela. Če začetek klica pade iz drugega razloga, sobo zapre
 `ali_odlozi`. Preizkus: `voice-agent/test_izpad.py`.
 
+Enako velja za glas in model med klicem (`spremljaj_napake`, tudi v
+restavracijskem agentu). LiveKit napake samo zapiše, po četrti zapored zapre
+sejo, sobe pa ne. Zato:
+
+- **Model odpove enkrat:** agent pove, da je prišlo do težave, in prosi za
+  ponovitev. Drugič zapored se opraviči, pove telefon in odloži. Vmesni uspel
+  odgovor šteje znova od nič.
+- **Glas ElevenLabs odpove:** isto poved prevzame Azure (`GlasZRezervo`), če je
+  nastavljen `AZURE_SPEECH_KEY`. Po dveh neuspelih poskusih glas za ta klic
+  prevzame rezerva, glavni pa se v ozadju preverja in se vrne, ko spet dela.
+  Ena prekinjena povezava glasu ne zamenja.
+- **Številka, ki že govori z Azure, rezerve nima.** OpenAI slovenščino bere s
+  tujim naglasom, `gpt-4o-mini-tts` pa 6. 1. 2027 ugasne. Klic se konča.
+
+Najdaljša tišina v preizkusu z lažnimi ponudniki: model ali Azure brez odziva
+dobrih 20 s, ElevenLabs brez odziva dobrih 10 s do prevzema rezerve. Povezava, ki
+jo ponudnik takoj zavrne, pomeni 0,2 s do rezerve.
+
 **Osebni podatki:** dnevniki maskirajo telefone, e-pošto, imena in zadnji oktet
 IP. Hranijo se 14 dni. Mapa `logs/` je zaprta z `.htaccess`. Celotna pot zapisa
 pogovora, kaj se maskira in kaj ne ter poti razkritja: razdelek 15.

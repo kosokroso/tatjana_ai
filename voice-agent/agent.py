@@ -17,6 +17,7 @@ Zagon:
 """
 
 import asyncio
+import dataclasses
 import importlib
 import logging
 import os
@@ -27,7 +28,18 @@ import time
 import httpx
 from dotenv import load_dotenv
 from livekit import agents
-from livekit.agents import Agent, AgentSession, RunContext, function_tool, llm, room_io
+from livekit.agents import (
+    DEFAULT_API_CONNECT_OPTIONS,
+    Agent,
+    AgentSession,
+    APITimeoutError,
+    CloseReason,
+    RunContext,
+    function_tool,
+    llm,
+    room_io,
+    tts,
+)
 from livekit.plugins import azure, openai, silero
 
 from eposta import izgovori_eposte, popravi_naslov
@@ -1303,6 +1315,7 @@ class TelefonskiAsistent(Agent):
         # znova obljubil prevezo — klicatelj bi dvakrat slišal "Prevežem vas",
         # medtem ko se ne dogaja nič.
         zadnja_napaka: Exception | None = None
+        self.prevezava_tece = True
         for poskus in (1, 2):
             try:
                 await agents.get_job_context().transfer_sip_participant(
@@ -1317,6 +1330,7 @@ class TelefonskiAsistent(Agent):
                 if poskus == 1:
                     await asyncio.sleep(1.0)
 
+        self.prevezava_tece = False
         log.warning("preveza dokončno ni uspela: %s", zadnja_napaka)
 
         # Nadomestni stavek izgovori orodje samo, ne model. Klicatelj je prevezo
@@ -1473,7 +1487,63 @@ def izberi_prepis(kljucne: list[str] | None = None):
     return openai.STT(model=model, language="sl", **dodatno)
 
 
+# Toliko časa ima glavni glas za prvi zvok, preden poskusi znova oziroma prevzame
+# rezerva. Običajno je prvi zvok v dobri sekundi; privzetih 10 s in trije ponovni
+# poskusi bi pomenili 44 s tišine.
+GLAS_CAKAJ_SEKUND = 5.0
+
+
+class GlasZRezervo(tts.FallbackAdapter):
+    """Glavni glas in rezerva, ki govori samo, kadar glavni odpove."""
+
+    def __init__(self, glavni: tts.TTS, rezerva: tts.TTS) -> None:
+        super().__init__(
+            [glavni, rezerva],
+            # Ena prekinjena povezava ni razlog, da se sredi klica zamenja glas.
+            max_retry_per_tts=1,
+            # Brez tega bi prevzel višjo frekvenco rezerve in bi zvok glavnega
+            # glasu pretvarjal tudi takrat, ko vse dela.
+            sample_rate=glavni.sample_rate,
+        )
+
+    def stream(self, *, conn_options=DEFAULT_API_CONNECT_OPTIONS):
+        # Ponavlja že vsak glas zase, zato tu ne še enkrat.
+        return super().stream(
+            conn_options=dataclasses.replace(conn_options, max_retry=0, timeout=GLAS_CAKAJ_SEKUND)
+        )
+
+
 def izberi_glas():
+    """Glas za klic, z rezervo, kadar jo imamo.
+
+    Rezervo ima samo ElevenLabs: ko je zmanjkalo kreditov ali je povezava padla,
+    je asistentka utihnila, linija pa je ostala odprta. Ključ Azure ima agent že
+    zaradi prepisa. OpenAI ni rezerva, ker slovenščino bere s tujim naglasom.
+    """
+    glas = glavni_glas()
+    if os.getenv("TTS_PONUDNIK") != "elevenlabs" or not os.getenv("ELEVEN_API_KEY"):
+        return glas
+    if not os.getenv("AZURE_SPEECH_KEY"):
+        log.warning("AZURE_SPEECH_KEY ni nastavljen — glas nima rezerve")
+        return glas
+    try:
+        return GlasZRezervo(glas, azure_glas())
+    except Exception as e:  # noqa: BLE001 — napačna rezerva ne sme vzeti glavnega glasu
+        log.error("rezervnega glasu ni bilo mogoče pripraviti: %s", e)
+        return glas
+
+
+def azure_glas() -> tts.TTS:
+    return azure.TTS(
+        voice=os.getenv("AZURE_TTS_VOICE", "sl-SI-PetraNeural"),
+        language="sl-SI",
+        # 24 kHz je privzetek pri Azure in zveni dobro. 16000 je vredno
+        # poskusiti, če se pri daljših odgovorih pojavi praskanje.
+        sample_rate=int(os.getenv("TTS_SAMPLE_RATE", "24000")),
+    )
+
+
+def glavni_glas() -> tts.TTS:
     """Azure, kadar je ključ nastavljen; sicer OpenAI.
 
     Azure ima prava slovenska glasova in pravilno prebere števila, zato je za
@@ -1524,13 +1594,7 @@ def izberi_glas():
         log.warning("TTS_PONUDNIK=elevenlabs, a ELEVEN_API_KEY ni nastavljen — uporabljam Azure")
 
     if os.getenv("AZURE_SPEECH_KEY"):
-        return azure.TTS(
-            voice=os.getenv("AZURE_TTS_VOICE", "sl-SI-PetraNeural"),
-            language="sl-SI",
-            # 24 kHz je privzetek pri Azure in zveni dobro. 16000 je vredno
-            # poskusiti, če se pri daljših odgovorih pojavi praskanje.
-            sample_rate=int(os.getenv("TTS_SAMPLE_RATE", "24000")),
-        )
+        return azure_glas()
 
     log.warning("AZURE_SPEECH_KEY ni nastavljen — uporabljam OpenAI glas (slabsa slovenscina)")
     return openai.TTS(
@@ -1927,8 +1991,127 @@ async def opravici_se_in_odlozi(ctx: agents.JobContext, klicatelj: str, identite
     """
     session = AgentSession(tts=izberi_glas(), vad=None)
     await session.start(room=ctx.room, agent=TelefonskiAsistent("", klicatelj, identiteta, ""))
-    await povej_do_konca(session, "Pozdravljeni. " + opravicilo_ob_okvari())
+    await povej_opravicilo(session, "Pozdravljeni. " + opravicilo_ob_okvari())
     await odlozi(ctx)
+
+
+async def povej_opravicilo(session: AgentSession, besedilo: str) -> None:
+    """Stavek traja dobrih deset sekund; glas, ki se ne odzove, bi klic zadržal še dve minuti."""
+    try:
+        await asyncio.wait_for(povej_do_konca(session, besedilo), timeout=30.0)
+    except TimeoutError:
+        log.error("opravičila ni bilo mogoče izgovoriti")
+
+
+# Stavek po prvi napaki. Klicatelj je nekaj povedal in odgovora ni dobil.
+NAPAKA_PONOVI = "Oprostite, prišlo je do tehnične težave. Lahko, prosim, ponovite?"
+
+# Ponudnik brez odziva: LiveKit poskusi štirikrat po 10 s. Prvi iztek pustimo, ker
+# drugi poskus pogosto uspe, po drugem pa klicatelj ne čaka več.
+PREDOLGA_TISINA_SEKUND = 15.0
+
+
+def spremljaj_napake(
+    ctx: agents.JobContext, session: AgentSession, asistent: Agent, telefon: str, pozdrav: str
+) -> None:
+    """Poskrbi, da odpoved glasu ali modela med klicem ni tišina.
+
+    LiveKit napake samo zapiše v dnevnik. Po četrti zapored zapre sejo, sobe pa
+    ne, zato je klicatelj ostal na tihi liniji do najdaljšega trajanja klica.
+
+    Prva napaka: povemo, da je šlo nekaj narobe, in prosimo, naj ponovi. Druga
+    zapored: opravičilo s telefonom podjetja in konec. Uspel odgovor šteje znova
+    od nič, da se dve ločeni motnji v dolgem klicu ne seštejeta.
+
+    Napaka modela se bere z ročice odgovora in ne iz dogodka "error": tega
+    sprožita tudi ogrevanje predpomnilnika in odgovor, ki ga LiveKit pripravlja
+    vnaprej in potem zavrže, stranka pa v obeh primerih ni ostala brez česa.
+    Napake glasu na ročici ni, zato pride iz dogodka.
+    """
+    stanje = {"model": 0, "glas": 0, "slisna": False, "konec": False, "od": 0.0, "odgovor": None}
+    naloge: set[asyncio.Task] = set()
+
+    def zazeni(opravilo) -> None:
+        # Zanka drži samo šibko referenco; brez te množice lahko naloga izgine.
+        naloga = asyncio.create_task(opravilo)
+        naloge.add(naloga)
+        naloga.add_done_callback(naloge.discard)
+
+    async def koncaj(z_opravicilom: bool) -> None:
+        # Med prevezo je klicatelj že na poti k sodelavcu. Zaprta soba bi jo prekinila.
+        if stanje["konec"] or getattr(asistent, "prevezava_tece", False):
+            return
+        stanje["konec"] = True
+        log.error("klic končan zaradi okvare: %s", {k: stanje[k] for k in ("model", "glas")})
+        if z_opravicilom:
+            await povej_opravicilo(session, opravicilo_ob_okvari(telefon))
+        await odlozi(ctx)
+
+    def predolga_tisina() -> bool:
+        # Med govorom klicatelj ni v tišini, čeprav naslednja poved zamuja.
+        return (
+            session.agent_state != "speaking"
+            and time.perf_counter() - stanje["od"] >= PREDOLGA_TISINA_SEKUND
+        )
+
+    def ob_odpovedi(vrsta: str) -> None:
+        if stanje["konec"]:
+            return
+        stanje[vrsta] += 1
+        if stanje[vrsta] >= 2:
+            # Brez glasu opravičila ni s čim izgovoriti.
+            zazeni(koncaj(z_opravicilom=vrsta == "model"))
+            return
+        # Kdor še ni slišal ničesar, mora najprej slišati pozdrav, ker je v njem
+        # obvestilo o snemanju.
+        besedilo = NAPAKA_PONOVI if stanje["slisna"] else pozdrav
+        try:
+            session.say(besedilo, add_to_chat_ctx=False)
+        except RuntimeError as e:  # seja se že zapira; za sobo poskrbi ob_zaprtju
+            log.debug("stavka ob napaki ni bilo mogoče izgovoriti: %s", e)
+
+    def ob_koncu_odgovora(rocica) -> None:
+        if rocica.interrupted:
+            return
+        if rocica.exception() is None:
+            stanje["model"] = 0
+        else:
+            ob_odpovedi("model")
+
+    def ob_govoru(dogodek) -> None:
+        stanje["od"] = time.perf_counter()
+        if dogodek.source == "generate_reply":
+            stanje["odgovor"] = dogodek.speech_handle
+            dogodek.speech_handle.add_done_callback(ob_koncu_odgovora)
+
+    def ob_napaki(dogodek) -> None:
+        napaka = dogodek.error
+        vrsta = getattr(napaka, "type", "")
+        iztek = isinstance(getattr(napaka, "error", None), APITimeoutError)
+        if vrsta == "tts_error":
+            if (iztek or not napaka.recoverable) and predolga_tisina():
+                zazeni(koncaj(z_opravicilom=False))
+            elif not napaka.recoverable:
+                ob_odpovedi("glas")
+        elif vrsta == "llm_error" and napaka.recoverable and iztek and predolga_tisina():
+            odgovor = stanje["odgovor"]
+            if odgovor is not None and not odgovor.done():
+                odgovor.interrupt(force=True)
+                ob_odpovedi("model")
+
+    def ob_stanju(dogodek) -> None:
+        stanje["od"] = time.perf_counter()
+        if dogodek.new_state == "speaking":
+            stanje["glas"], stanje["slisna"] = 0, True
+
+    def ob_zaprtju(dogodek) -> None:
+        if dogodek.reason == CloseReason.ERROR:
+            zazeni(koncaj(z_opravicilom=False))
+
+    session.on("speech_created", ob_govoru)
+    session.on("error", ob_napaki)
+    session.on("agent_state_changed", ob_stanju)
+    session.on("close", ob_zaprtju)
 
 
 async def ali_odlozi(ctx: agents.JobContext, klic) -> None:
@@ -2129,6 +2312,7 @@ si ga nazadnje slišala.
     # Kontakt podjetja rabi agent sam, kadar klic konča brez modela.
     asistent.telefon_podjetja = (nastavitve.get("business_phone") or "").strip()
     asistent.eposta_podjetja = (nastavitve.get("business_email") or "").strip()
+    spremljaj_napake(ctx, session, asistent, asistent.telefon_podjetja, nastavitve["greeting"])
 
     zacetek = time.perf_counter()
     porabljeno = vratar.get("krisp_sekund_mesec")
