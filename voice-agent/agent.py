@@ -1543,19 +1543,43 @@ def izberi_glas():
     )
 
 
-async def preberi_nastavitve() -> dict:
+# Ponovni poskus je krajši od prvega: klicatelj medtem čaka v tišini.
+PONOVI_PO_SEKUNDAH = 0.3
+PONOVNI_TIMEOUT_SEKUND = 3.0
+
+
+async def preberi_nastavitve() -> dict | None:
     """Prenese sistemski prompt s strežnika, da je enak kot pri besedilnem klepetu.
 
     Mora biti asinhrono. Prej je bil tu navaden httpx.post, ki ustavi celotno
     zanko dogodkov, dokler gostovanje ne odgovori — in ustavi jo za vse klice
     hkrati, ne le za tega.
+
+    None pomeni, da strežnik ni dal uporabnih nastavitev niti v drugo. Izjema bi
+    tu podrla klic pred pozdravom, soba pa bi ostala odprta: 24. 11. 2026 je
+    gostitelj začel vračati 403 in klicatelji so poslušali tišino. Preverimo tudi
+    vsebino, ker stran o vzdrževanju pride s stanjem 200.
     """
     if DEMO_PODJETJE:
         import demo_podjetje
         return demo_podjetje.nastavitve()
-    r = await odjemalec().post(f"{TOOLS_BASE_URL}/ai/agent-config.php")
-    r.raise_for_status()
-    return r.json()
+    for poskus, meja in enumerate((TIMEOUT_SEKUND, PONOVNI_TIMEOUT_SEKUND), 1):
+        if poskus > 1:
+            await asyncio.sleep(PONOVI_PO_SEKUNDAH)
+        try:
+            r = await odjemalec().post(f"{TOOLS_BASE_URL}/ai/agent-config.php", timeout=meja)
+            r.raise_for_status()
+            nastavitve = r.json()
+        except (httpx.HTTPError, ValueError) as e:
+            log.error("nastavitev ni bilo mogoče prebrati, poskus %d: %s %s", poskus, type(e).__name__, e)
+            continue
+        if isinstance(nastavitve, dict) and all(
+            isinstance(nastavitve.get(kljuc), str) and nastavitve[kljuc].strip()
+            for kljuc in ("system_prompt", "greeting")
+        ):
+            return nastavitve
+        log.error("nastavitve s strežnika so nepopolne, poskus %d", poskus)
+    return None
 
 
 async def stevilka_klicatelja(ctx: agents.JobContext) -> tuple[str, str]:
@@ -1881,6 +1905,46 @@ async def odlozi(ctx: agents.JobContext) -> None:
     await ctx.delete_room()
 
 
+def opravicilo_ob_okvari(telefon: str = "") -> str:
+    """Zadnji stavek klica, ki ga zaradi okvare ne moremo peljati.
+
+    Telefon podjetja pride iz TELEFON_PODJETJA, kadar ga strežnik ni povedal:
+    ravno takrat, ko strežnik ne dela, ga rabimo.
+    """
+    telefon = (telefon or os.getenv("TELEFON_PODJETJA") or "").strip()
+    return (
+        "Oprostite, zaradi tehnične težave vam zdaj ne morem pomagati. Prosim, pokličite "
+        + (f"na {telefon} ali poskusite" if telefon else "malo")
+        + " kasneje. Lep pozdrav."
+    )
+
+
+async def opravici_se_in_odlozi(ctx: agents.JobContext, klicatelj: str, identiteta: str) -> None:
+    """Klic brez nastavitev s strežnika: opravičilo in konec.
+
+    Seja ima samo glas. Brez navodil bi model ugibal, kdo je in kaj ponuja,
+    prepis pa bi klicatelju dal vtis, da ga kdo posluša.
+    """
+    session = AgentSession(tts=izberi_glas(), vad=None)
+    await session.start(room=ctx.room, agent=TelefonskiAsistent("", klicatelj, identiteta, ""))
+    await povej_do_konca(session, "Pozdravljeni. " + opravicilo_ob_okvari())
+    await odlozi(ctx)
+
+
+async def ali_odlozi(ctx: agents.JobContext, klic) -> None:
+    """Izpelje začetek klica; če pade, zapre sobo.
+
+    Ko agent pade, LiveKit sobe ne zapre in klicatelj ostane v njej sam, v
+    tišini. Napaka gre naprej, da ostane v dnevniku in da se proces konča.
+    """
+    try:
+        await klic
+    except Exception:
+        log.exception("začetek klica je padel, zapiram sobo")
+        await odlozi(ctx)
+        raise
+
+
 server = agents.AgentServer()
 
 
@@ -1909,6 +1973,10 @@ server.setup_fnc = ogrej_proces
 # ime nastavljivo; brez spremenljivke ostane "tatjana".
 @server.rtc_session(agent_name=os.getenv("AGENT_IME", "tatjana"))
 async def vstopna_tocka(ctx: agents.JobContext) -> None:
+    await ali_odlozi(ctx, vodi_klic(ctx))
+
+
+async def vodi_klic(ctx: agents.JobContext) -> None:
     zacetek_klica = time.perf_counter()
 
     # Oboje poteka hkrati. Zaporedno sta to dve čakanji na gostovanje, preden
@@ -1918,6 +1986,10 @@ async def vstopna_tocka(ctx: agents.JobContext) -> None:
         stevilka_klicatelja(ctx),
     )
     klicatelj, identiteta = podatki_klicatelja
+
+    if nastavitve is None:
+        await opravici_se_in_odlozi(ctx, klicatelj, identiteta)
+        return
 
     # Drugi deploy iste kode (Tatjana V2) se predstavi z drugim imenom, prompt
     # in pozdrav pa pridejo z istega strežnika.

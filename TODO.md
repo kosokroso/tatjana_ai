@@ -12,6 +12,12 @@ Zadnja posodobitev: 19. 11. 2026
 
 ## Zdaj — nepotrjeno ali odprto
 
+- [ ] **Popravki 24. 12. 2026, veja `popravki-audit`, še neobjavljeni.**
+      Preizkus: `cd voice-agent; python test_izpad.py`.
+      - [x] Brez nastavitev s strežnika se Tatjana opraviči in odloži
+      - [ ] Vpiši `TELEFON_PODJETJA` v skrivnosti obeh agentov, po enega z
+            `--secrets TELEFON_PODJETJA=...` (brez `--overwrite`). Brez njega
+            opravičilo številke ne pove.
 - [ ] **Popravki 19. 11. 2026, neobjavljeni v `main`** (razlogi v
       PROJEKT.md, razdelki 3, 13, 14 in 15). Na strežniku jih še ni.
       - [x] `tools/*.php` brez `TOOL_SECRET` vrnejo 401 (`tools/core/Endpoint.php`)

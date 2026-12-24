@@ -203,6 +203,7 @@ stranko se spremenijo tri vrstice.
 - `voice-agent/scenarios-ai.yaml` — ločen nabor za kampanjo o AI storitvah
 - `voice-agent/scenarios-napadi.yaml` — 16 napadalnih scenarijev (razdelek 6)
 - `voice-agent/test_eposta.py`, `voice-agent/test_varovalke.py` — enotski testi agenta
+- `voice-agent/test_izpad.py` — izpad strežnika med klicem, z lažnimi ponudniki
 - `voice-agent/.env.v2`, `voice-agent/livekit-v2.toml` — nastavitve druge številke (razdelek 7)
 - `sql/schema.sql` — samo struktura, brez podatkov; `ai-storitve.sql`,
   `storitve-znanje.sql`, `nero.sql`, `delovni-cas-24-7.sql` so vsebina za uvoz
@@ -266,6 +267,13 @@ Klici s skrito številko se štejejo skupaj pod eno oznako, sicer bi bila skrita
 številka luknja mimo zadnje meje. Če `call-guard.php` ni dosegljiv, klic spustimo
 skozi, a časovna meja vseeno velja: nedosegljiv strežnik ne sme pomeniti nemega
 telefona niti linije brez konca.
+
+Za nastavitve (`ai/agent-config.php`) to do 24. 12. 2026 ni veljalo: ob odgovoru
+403, poteku časa ali neuporabni vsebini je klic padel pred pozdravom, soba pa je
+ostala odprta in tiha. Zdaj agent poskusi še enkrat, nato se opraviči, pove
+telefon iz `TELEFON_PODJETJA` in odloži. Brez nastavitev se ne pogovarja: model
+bi ugibal, za koga dela. Če začetek klica pade iz drugega razloga, sobo zapre
+`ali_odlozi`. Preizkus: `voice-agent/test_izpad.py`.
 
 **Osebni podatki:** dnevniki maskirajo telefone, e-pošto, imena in zadnji oktet
 IP. Hranijo se 14 dni. Mapa `logs/` je zaprta z `.htaccess`. Celotna pot zapisa
