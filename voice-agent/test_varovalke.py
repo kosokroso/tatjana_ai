@@ -316,6 +316,47 @@ async def preveri_kljuc_oddaje() -> None:
     assert len(set(kljuci)) == 3, kljuci
 
 
+async def preveri_ugibanje_projektov() -> None:
+    """V enem klicu gredo na strežnik največ trije neuspeli poskusi, tudi hkratni.
+
+    Številke projektov so zaporedne. Model sme v enem obratu poklicati orodje večkrat.
+    """
+    odgovori: list[dict] = []
+    poslano: list[str] = []
+    ni_najden = {"success": False, "data": None, "error": "Ne najdem.", "error_code": "not_found"}
+
+    async def orodje(_ime, vsebina):
+        poslano.append(vsebina["order_id"])
+        await asyncio.sleep(0)
+        return odgovori.pop(0) if odgovori else ni_najden
+
+    async def tiho(*_, **__):
+        return None
+
+    prej = agent.poklici_orodje, agent.mašilo
+    agent.poklici_orodje, agent.mašilo = orodje, tiho
+
+    async def ugibaj(asistent, koliko: int) -> list[dict]:
+        return await asyncio.gather(
+            *(asistent.lookup_project(None, str(10001 + i), "041 234 567") for i in range(koliko))
+        )
+
+    try:
+        izidi = await ugibaj(TelefonskiAsistent("", "+38640111222"), 10)
+        assert len(poslano) == 3, poslano
+        assert izidi[-1]["naslednji_korak"] and not izidi[-1]["success"], izidi[-1]
+
+        # Uspeh in strežnik, ki ne odgovori, nista ugibanje.
+        poslano.clear()
+        stranka = TelefonskiAsistent("", "+38640111222")
+        odgovori += [{"success": True, "data": {"id": 10001}, "error": None}, {"success": False, "error": "Sistem"}] * 4
+        for _ in range(8):
+            await ugibaj(stranka, 1)
+        assert len(poslano) == 8, poslano
+    finally:
+        agent.poklici_orodje, agent.mašilo = prej
+
+
 async def _v_glas(razred, besedilo: str, velikost: int) -> list[str]:
     """Kaj gre v glas, kadar besedilo pride iz modela po kosih. Element na kos."""
     kosi: list[str] = [""]
@@ -622,6 +663,7 @@ if __name__ == "__main__":
     preveri_potrditve()
     asyncio.run(preveri_oddajo_povprasevanja())
     asyncio.run(preveri_kljuc_oddaje())
+    asyncio.run(preveri_ugibanje_projektov())
     asyncio.run(preveri_naslov_po_kosih())
     asyncio.run(preveri_nujne_primere())
     preveri_kljuc()

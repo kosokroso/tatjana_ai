@@ -76,6 +76,10 @@ TOOL_SECRET = os.environ["TOOL_SECRET"]
 TIMEOUT_SEKUND = 6.0
 
 
+# Toliko neuspelih preverjanj projekta v enem klicu. Številke so zaporedne in v
+# desetih minutah bi jih klicatelj preizkusil šestdeset. Strežnik ima še dnevno mejo.
+NEUSPELIH_PROJEKTOV = 3
+
 # Povezava se odpre enkrat in ostane odprta. Nova povezava na vsak klic pomeni
 # novo rokovanje TLS, kar je po telefonu slišnih 100 do 300 milisekund.
 _odjemalec: httpx.AsyncClient | None = None
@@ -740,6 +744,7 @@ class TelefonskiAsistent(Agent):
         # Po izgubljenem odgovoru ne vemo, ali je povpraševanje shranjeno. Ponovitev
         # gre z istim ključem, da strežnik vrne isto številko in ne naredi drugega.
         self._kljuc_oddaje = uuid.uuid4().hex
+        self._neuspeli_projekti = 0
         self.telefon_podjetja = ""
         self.eposta_podjetja = ""
         self.identiteta = identiteta
@@ -1068,9 +1073,25 @@ class TelefonskiAsistent(Agent):
                 ),
             }
 
+        if self._neuspeli_projekti >= NEUSPELIH_PROJEKTOV:
+            return {
+                "success": False,
+                "data": None,
+                "error": "V tem klicu je bilo že preveč neuspelih poskusov.",
+                "naslednji_korak": (
+                    "Ne preverjaj več, tudi ne z drugo številko ali kontaktom. Povej, da s "
+                    "temi podatki projekta ne najdeš, in predlagaj klic v podjetje."
+                ),
+            }
+        # Šteje pred odgovorom: model sme v enem obratu poklicati orodje večkrat hkrati.
+        self._neuspeli_projekti += 1
+
         self._zabelezi_orodje()
         await mašilo(context, "projekt", self._masilo_stanje)
-        return await poklici_orodje("order-lookup", {"order_id": order_id, "verify": kontakt})
+        odgovor = await poklici_orodje("order-lookup", {"order_id": order_id, "verify": kontakt})
+        if odgovor.get("error_code") != "not_found":
+            self._neuspeli_projekti -= 1
+        return odgovor
 
     @function_tool()
     async def get_business_info(self, context: RunContext, info_type: str = "hours") -> dict:

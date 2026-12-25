@@ -80,10 +80,10 @@ final class RateLimiter
 
     private function purgeStale(): void
     {
-        // Dnevni števci morajo preživeti dlje od minutnih, sicer bi se
-        // omejitev sredi dneva ponastavila.
+        // Samo svoje okno: dnevni števci morajo preživeti dlje od minutnih, sicer
+        // bi se omejitev sredi dneva ponastavila.
         $cutoff = time() - max(3600, $this->windowSeconds * 2);
-        foreach ((array) glob($this->stateDir . DIRECTORY_SEPARATOR . '*.cnt') as $file) {
+        foreach ((array) glob($this->stateDir . DIRECTORY_SEPARATOR . '*-' . $this->windowSeconds . '.cnt') as $file) {
             if (is_file($file) && filemtime($file) < $cutoff) {
                 @unlink($file);
             }

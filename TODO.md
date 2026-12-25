@@ -14,6 +14,7 @@ Zadnja posodobitev: 25. 12. 2026
 
 - [ ] **Popravki 25. 12. 2026, nadzor, zasebnost in modeli.** Na strežniku; agenta
       čakata na `lk agent deploy`.
+      - [x] Po številkah projektov ni mogoče ugibati: tri na klic, deset na dan
       - [x] Nova namestitev ne začne z modeli, ki jih OpenAI ugasne januarja 2027
 - [ ] **Popravki 25. 12. 2026, povpraševanja, iskanje in preveza.** Na strežniku;
       agenta čakata na `lk agent deploy`.

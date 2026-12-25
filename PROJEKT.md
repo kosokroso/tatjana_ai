@@ -796,6 +796,7 @@ zapisano v promptu in je vsaj enkrat odpovedalo.
 | nadomestki v poljih se zavrnejo | `submit_inquiry` | vpisal je "ime priimek" |
 | ponovljena oddaja ne naredi drugega povpraševanja | `request_key` v `submit_inquiry` in `ai_inquiries` | po izgubljenem odgovoru nihče ne ve, ali je zapis shranjen; prompt pa veli poskusiti še enkrat |
 | `verify` mora biti kontakt | `lookup_project` | klical je z "111" |
+| trije neuspeli poskusi na klic, deset preverjanj istega kontakta na dan | `lookup_project` + `OrderTool` | številke so zaporedne, telefon podjetja javen: do 25. 12. 2026 je šlo skozi 60 ugibanj zapored |
 | štetje ponovitev | `on_user_turn_completed` | pravilo v promptu je ob četrtem vprašanju spregledal |
 | obrati brez orodja | `on_user_turn_completed` | različne ubeseditve razbijejo štetje ponovitev |
 | tuje pisave iz govora | `tts_node` | napaka ne nastane iz razumevanja, ampak iz izbire žetona |

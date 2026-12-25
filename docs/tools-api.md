@@ -19,6 +19,7 @@ V primerih spodaj je skrivnost v spremenljivki `$TOOL_SECRET`.
 | `invalid_input` | 400 | Manjka ali je napačen parameter | Vpraša stranko za manjkajoči podatek |
 | `not_found` | 404 | Ni zadetka | Pove, da tega nima, in ponudi alternativo |
 | `unknown_tool` | 404 | Tool ne obstaja ali ni v `ALLOWED_TOOLS` | Napaka v konfiguraciji, ne v pogovoru |
+| `rate_limited` | 429 | Preveč preverjanj projekta z istim kontaktom | Ne poskuša znova, predlaga klic v podjetje |
 | `unauthorized` | 401 | Manjka glava `X-Tool-Secret` ali je napačna | Napaka v nastavitvi agenta (`.env`), ne v pogovoru |
 | `system_error` | 500 | Baza ali ERP ne odgovori | Preusmeri stranko na telefon |
 | `method_not_allowed` | 405 | Ni bil uporabljen POST | — |
@@ -98,6 +99,9 @@ Telefon se primerja po **zadnjih osmih števkah**, da so vse te oblike enakovred
 Ob neujemanju vrne tool **enak odgovor kot pri neobstoječem naročilu** — sicer bi iz
 razlike med sporočiloma napadalec razbral, katere številke obstajajo. Zavrnitve se
 zabeležijo z oznako `verification_failed`.
+
+Z istim kontaktom je mogočih **deset preverjanj na dan**, uspela štejejo zraven. Nato
+tool za vsako številko vrne `rate_limited` (429), tudi za pravo.
 
 ```bash
 curl -X POST https://domena.si/voice-ai/tools/order-lookup.php \

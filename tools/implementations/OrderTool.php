@@ -13,6 +13,9 @@
  *
  * Ob neujemanju vrnemo ISTI odgovor kot pri neobstoječem naročilu — sicer bi
  * napadalec iz razlike med sporočiloma ugotovil, katere številke obstajajo.
+ *
+ * Telefon podjetja je pogosto javen. Brez dnevne meje bi kdorkoli z njim
+ * preizkusil vse številke po vrsti, dokler katera ne bi bila prava.
  */
 final class OrderTool extends Tool
 {
@@ -21,11 +24,15 @@ final class OrderTool extends Tool
 
     /** @var Logger|null */
     private $logger;
+    /** @var RateLimiter|null */
+    private $limiter;
 
-    public function __construct(AdapterInterface $adapter, ?Logger $logger = null)
+    /** @param RateLimiter|null $limiter meja preverjanj z istim kontaktom; šteje tudi uspela */
+    public function __construct(AdapterInterface $adapter, ?Logger $logger = null, ?RateLimiter $limiter = null)
     {
         parent::__construct($adapter);
-        $this->logger = $logger;
+        $this->logger  = $logger;
+        $this->limiter = $limiter;
     }
 
     public function name(): string
@@ -37,6 +44,15 @@ final class OrderTool extends Tool
     {
         $orderId = $this->requireId($input, 'order_id');
         $verify  = $this->requireString($input, 'verify', 120);
+
+        if ($this->limiter !== null && !$this->limiter->allow('projekt:' . $this->contactKey($verify))) {
+            return ToolResponse::error(
+                'S tem kontaktom je bilo danes že preveč preverjanj. Ne poskušaj znova. '
+                . 'Stranki predlagaj klic v podjetje.',
+                'rate_limited',
+                429
+            );
+        }
 
         $order = $this->adapter->findOrderById($orderId);
 
@@ -60,6 +76,14 @@ final class OrderTool extends Tool
         }
 
         return ToolResponse::ok($this->formatOrder($order));
+    }
+
+    /** Isti ključ za vse zapise istega kontakta, sicer bi "+386" začel šteti od začetka. */
+    private function contactKey(string $verify): string
+    {
+        return strpos($verify, '@') !== false
+            ? mb_strtolower(trim($verify))
+            : substr((string) preg_replace('/\D+/', '', $verify), -self::PHONE_MATCH_DIGITS);
     }
 
     /**

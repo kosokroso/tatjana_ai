@@ -31,7 +31,8 @@ final class ToolRegistry
             : dirname(__DIR__, 2) . '/data/business-info.json';
 
         $this->register(new ProductTool($adapter));
-        $this->register(new OrderTool($adapter, $logger));
+        // Deset na dan: stranka z več projekti jih ne porabi, ugibanje po vrsti pa ustavi.
+        $this->register(new OrderTool($adapter, $logger, new RateLimiter(LOG_DIR . '/ratelimit', 10, 86400)));
         $this->register(new BusinessInfoTool($adapter, $infoFile));
         $this->register(new InquiryTool($adapter));
         $this->register(new KnowledgeTool($adapter));
