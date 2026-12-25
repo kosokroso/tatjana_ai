@@ -6,6 +6,13 @@
     RewriteEngine On
     RewriteCond %{REQUEST_URI} \.git(/|$) [NC]
     RewriteRule ^ - [F,L]
+
+    # V brskalnik sodijo samo PHP v ai/, tools/ in admin/ ter ikoni. Ostalo je tu, ker ga
+    # prenese deploy ali ga bere PHP: dokumentacija, shema baze, prompt, podatki podjetja.
+    # voice-agent/ se ne prenaša več, stara kopija pa je na strežniku lahko ostala.
+    RewriteRule ^(docs|sql|data|tests|voice-agent)(/|$) - [F,L]
+    RewriteRule \.(md|txt|json|sql|sh|ya?ml)$ - [F,L]
+    RewriteRule (^|/)\. - [F,L]
 </IfModule>
 
 # Klepet je ukinjen (17. 10. 2026), predstavitvena stran odstranjena

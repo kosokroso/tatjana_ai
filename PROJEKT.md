@@ -145,7 +145,7 @@ stranko se spremenijo tri vrstice.
 | `data-view.php` | Razvojni pregled baze, stanja strežnika in preizkus pošiljanja. Zaklenjen s `DATA_VIEW_KEY`. |
 | `bootstrap.php` | Naloži konfiguracijo in razrede, vrne pripravljen `ToolRegistry`. Zazna BOM. |
 | `config.php` | Nastavitve. **Ni v gitu.** Ustvari ga čarovnik. |
-| `.htaccess` | Blokira dostop do `.git/` prek `RewriteRule`. |
+| `.htaccess` | V brskalnik pusti samo PHP za klic in skrbnika ter ikoni; `.git/`, dokumentacijo, `sql/`, prompt in podatke zapre z `RewriteRule`. Preverja `tests/test-dostop.php`. |
 | `.cpanel.yml` | Deploy: rsync iz git repozitorija v živo mapo, z vsiljenimi pravicami 755/644. |
 
 ### `ai/` — pogovorni sloj
@@ -1183,7 +1183,8 @@ Po velikosti tveganja:
    dostopa. Na strežniku ga ne rabimo — skrivnosti so v LiveKitu. Ukrep: izbriši.
    Od 21. 11. 2026 `.cpanel.yml` mape `voice-agent/` ne prenaša več na strežnik
    (`--exclude='voice-agent'`); rsync nima `--delete`, zato obstoječo mapo
-   `public_html/asistent/voice-agent/` izbriši ročno v File Managerju. Zunaj vrne
+   `public_html/asistent/voice-agent/` izbriši ročno v File Managerju. Od
+   25. 12. 2026 jo zapira tudi `.htaccess` v korenu asistenta. Zunaj vrne
    vsaka datoteka v njej 403, kar pa ne pove, ali obstaja.
 4. **Mapa `logs/` leži znotraj web roota.** Zaščitena je z `.htaccess` in
    `Require all denied`, deploy pa `logs/*.log` izključuje, da se zapisi ne

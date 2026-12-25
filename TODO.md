@@ -14,6 +14,7 @@ Zadnja posodobitev: 25. 12. 2026
 
 - [ ] **Popravki 25. 12. 2026, nadzor, zasebnost in modeli.** Na strežniku; agenta
       čakata na `lk agent deploy`.
+      - [x] V brskalniku so odprti samo PHP za klic in skrbnika; dokumentacija, `sql/` in prompt vrnejo 403
       - [x] Primeri imen in naslovov v testih, komentarjih in dokumentaciji so izmišljeni
       - [x] Dnevniki: narekovani naslovi in črkovana imena so zakriti, brisanje po 14 dneh drži
       - [x] Okvara med klicem pošlje pošto; dnevni pregled gleda zadnjih 24 ur

@@ -136,7 +136,7 @@ Ukinjeno 17. 10. 2026. `widget.js` ne obstaja več; glej PROJEKT.md, razdelek 16
 - [ ] `setup.php` odstranjen s strežnika
 - [ ] `data-view.php` odstranjen ali ima nastavljen `DATA_VIEW_KEY`
 - [ ] `REQUIRE_HTTPS` je `true`
-- [ ] `logs/` vrne 403 ali 404
+- [ ] `logs/`, `ai/system-prompt.txt` in `sql/schema.sql` vrnejo 403 ali 404
 - [ ] `config.php` vrne prazno stran, ne izpisa kode
 - [ ] Naročilo se ne razkrije brez ujemajočega kontakta
 - [ ] V OpenAI nastavljena mesečna omejitev porabe
