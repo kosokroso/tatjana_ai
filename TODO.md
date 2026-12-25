@@ -13,7 +13,7 @@ Zadnja posodobitev: 25. 12. 2026
 ## Zdaj — nepotrjeno ali odprto
 
 - [ ] **Popravki 25. 12. 2026, nadzor, zasebnost in modeli.** Na strežniku; agenta
-      čakata na `lk agent deploy`.
+      sta objavljena 25. 12. 2026 (`12e0b9e`), čaka potrditev s klicem.
       - [x] Različice vseh knjižnic so zaklenjene v `voice-agent/constraints.txt`
       - [x] V brskalniku so odprti samo PHP za klic in skrbnika; dokumentacija, `sql/` in prompt vrnejo 403
       - [x] Primeri imen in naslovov v testih, komentarjih in dokumentaciji so izmišljeni
@@ -22,7 +22,7 @@ Zadnja posodobitev: 25. 12. 2026
       - [x] Po številkah projektov ni mogoče ugibati: tri na klic, deset na dan
       - [x] Nova namestitev ne začne z modeli, ki jih OpenAI ugasne januarja 2027
 - [ ] **Popravki 25. 12. 2026, povpraševanja, iskanje in preveza.** Na strežniku;
-      agenta čakata na `lk agent deploy`.
+      agenta sta objavljena 25. 12. 2026 (`12e0b9e`), čaka potrditev s klicem.
       - [x] Počasna pošta ne zadrži več odgovora, ponovljena oddaja vrne isto številko
       - [x] Dolga opomba povpraševanja ne zavrne več
       - [x] Telefonsko povpraševanje ni več zapisano kot klepet (stari zapisi ostanejo)
@@ -35,8 +35,10 @@ Zadnja posodobitev: 25. 12. 2026
       - [ ] Poženi `sql/povprasevanja-nadgradnja.sql` (kopija in vrnitev sta opisani v
             datoteki). Brez njega ponovljena oddaja še vedno naredi drug zapis,
             opomba pa je v bazi odrezana pri 500 znakih.
-- [ ] **Popravki 24. 12. 2026.** Na strežniku od 25. 12.; agenta čakata na
-      `lk agent deploy`. Preizkus: `cd voice-agent; python test_izpad.py`.
+- [ ] **Popravki 24. 12. 2026.** Na strežniku; agenta sta objavljena
+      25. 12. 2026 (`12e0b9e`), čaka potrditev s klicem. Restavracijski agent
+      popravke dobi šele z GitHub Actions, "Agent miza", `deploy`.
+      Preizkus: `cd voice-agent; python test_izpad.py`.
       - [x] Brez nastavitev s strežnika se Tatjana opraviči in odloži
       - [x] Odpoved glasu ali modela med klicem ni več tišina; ElevenLabs ima
             rezervo v Azure (tudi pri restavracijskem agentu)
