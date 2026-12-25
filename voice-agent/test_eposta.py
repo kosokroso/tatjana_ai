@@ -91,12 +91,12 @@ preveri(
 )
 preveri("besedilo brez naslova", izgovori_eposte("Pokličite na 05 300 10 10."), "Pokličite na 05 300 10 10.")
 
-# Zakaj črkovanje sploh obstaja (klic 22. 10. 2026, povpraševanje 559): "mavri"
-# in "mauri" z besedami zvenita enako in stranka je napačen naslov potrdila.
+# Zakaj črkovanje sploh obstaja (klic 22. 10. 2026, povpraševanje 559): "pravda"
+# in "prauda" z besedami zvenita enako in stranka je napačen naslov potrdila.
 preveri(
     "homofon se sliši različno",
-    (", V, " in izgovori_eposte("stina.mavri@gmail.com")
-     and ", U, " in izgovori_eposte("stina.mauri@gmail.com")),
+    (", V, " in izgovori_eposte("stina.pravda@gmail.com")
+     and ", U, " in izgovori_eposte("stina.prauda@gmail.com")),
     True,
 )
 # Sidrne besede ("es kot Slovenija") so bile zavrnjene (Luka, 22. 10. 2026): predolgo.
@@ -106,12 +106,12 @@ preveri("brez sidrnih besed", " kot " in izgovori_eposte("marko.zupan@gmail.com"
 # Brez te poti črkovanje ne steče (klic 22. 10. 2026, RM_HLZUiN6RXGtp).
 preveri(
     "govorjena oblika se vseeno črkuje",
-    izgovori_eposte("Slišala sem »stinaikmavri afna gmail pika com«. Je to pravilno?"),
-    "Slišala sem »S, T, I, N, A, I, K, M, A, V, R, I afna gmail pika com«. Je to pravilno?",
+    izgovori_eposte("Slišala sem »stinaikpravda afna gmail pika com«. Je to pravilno?"),
+    "Slišala sem »S, T, I, N, A, I, K, P, R, A, V, D, A afna gmail pika com«. Je to pravilno?",
 )
 preveri(
     "govorjena oblika s piko",
-    "A, pika, M" in izgovori_eposte("stina pika mavri afna gmail pika com"),
+    "A, pika, P" in izgovori_eposte("stina pika pravda afna gmail pika com"),
     True,
 )
 preveri(
@@ -134,40 +134,40 @@ preveri(
 )
 
 # "pika", kot jo zapiše prepis po telefonu (klici 22. 10. 2026).
-for _slisano in ("stina tika mavri", "stina ilka mavri", "stina ika mavri"):
+for _slisano in ("stina tika pravda", "stina ilka pravda", "stina ika pravda"):
     preveri(
         f"'{_slisano}' je pika",
         popravi_naslov(f"{_slisano} afna gmail pika com")[0],
-        "stina.mavri@gmail.com",
+        "stina.pravda@gmail.com",
     )
 preveri(
     "govorjena oblika z 'ilka' se črka cela",
-    izgovori_eposte("stina ilka mavri afna gmail pika com").startswith("S, T, I, N, A, pika"),
+    izgovori_eposte("stina ilka pravda afna gmail pika com").startswith("S, T, I, N, A, pika"),
     True,
 )
 
 # Kar asistentka prebere, mora znati sestaviti nazaj.
 preveri(
     "prebrano nazaj da isti naslov",
-    popravi_naslov(izgovori_eposte("stina.mavri@gmail.com"))[0],
-    "stina.mavri@gmail.com",
+    popravi_naslov(izgovori_eposte("stina.pravda@gmail.com"))[0],
+    "stina.pravda@gmail.com",
 )
 
 # Male črke za ElevenLabs (velike bere po angleško); Azure ostane pri velikih.
 preveri(
     "male črke",
-    izgovori_eposte("sasa.perkon@gmail.com", male_crke=True),
-    "s, a, s, a, pika, p, e, r, k, o, n afna gmail pika com",
+    izgovori_eposte("sara.pravda@gmail.com", male_crke=True),
+    "s, a, r, a, pika, p, r, a, v, d, a afna gmail pika com",
 )
 preveri(
     "velike črke privzeto",
-    izgovori_eposte("sasa.perkon@gmail.com"),
-    "S, A, S, A, pika, P, E, R, K, O, N afna gmail pika com",
+    izgovori_eposte("sara.pravda@gmail.com"),
+    "S, A, R, A, pika, P, R, A, V, D, A afna gmail pika com",
 )
 preveri(
     "male črke se berejo nazaj",
-    popravi_naslov(izgovori_eposte("sasa.perkon@gmail.com", male_crke=True))[0],
-    "sasa.perkon@gmail.com",
+    popravi_naslov(izgovori_eposte("sara.pravda@gmail.com", male_crke=True))[0],
+    "sara.pravda@gmail.com",
 )
 
 print("\nvse v redu")

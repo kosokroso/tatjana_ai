@@ -575,10 +575,10 @@ odgovorila. Klicatelj je to v klicu rekel sam: "vsak šum, ko ga naredim, se
 kar ustaviš".
 
 **`gpt-4.1` je 22. 10. 2026 vrnjen na `gpt-5.6-sol`.** Bil je hitrejši, a je
-pokvaril narekovanje e-pošte. V pravem klicu (`RM_bp3hDovVKhfp`, sodelavka Stina)
-je izpuščal dele naslova ("tina afna gmail pika com" brez "mavri"), črkoval,
+pokvaril narekovanje e-pošte. V pravem klicu (`RM_bp3hDovVKhfp`)
+je izpuščal dele naslova ("tina afna gmail pika com" brez priimka), črkoval,
 čeprav prompt to prepoveduje, in besedo "pika" zlepil v naslov
-("tina.pikamavri"). Na istem pogovoru, trikrat vsakemu modelu: `gpt-5.6-sol` je
+("tina.pikapravda"). Na istem pogovoru, trikrat vsakemu modelu: `gpt-5.6-sol` je
 naslov po jasnem črkovanju prebral pravilno 3 od 3, `gpt-4.1` 1 od 3. Govoril je
 tudi predolgo (~25 s na "Kaj je Kreativni splet?"). Cena vrnitve je ~0,5–0,7 s
 na obrat. Pospešitev brez menjave modela: `service_tier=priority` (preizkus:
@@ -602,12 +602,12 @@ e-pošta obvezna v agentu in na strežniku, povpraševanje ni bilo oddano. Zdaj
   ker strežnik zahteva veljaven naslov.
 
 Preverjeno: `test_varovalke.py` (`preveri_nepotrjeno_eposto`), `test_eposta.py`
-in trikrat `gpt-5.6-sol` na Stininem pogovoru — vsakič je prosil za črkovanje,
+in trikrat `gpt-5.6-sol` na istem pogovoru — vsakič je prosil za črkovanje,
 po dveh popravkih ponudil oddajo s telefonom in poklical orodje z
 `eposta_nepotrjena: true`. Pravi klic po deployu še ni bil.
 
 **Asistentka naslov prebere nazaj po golih črkah** (22. 10. 2026):
-"S, T, I, N, A, pika, M, A, V, R, I afna gmail pika com". To razveljavlja
+"S, T, I, N, A, pika, P, R, A, V, D, A afna gmail pika com". To razveljavlja
 prejšnje pravilo "nikoli ne črkuje" za branje nazaj. Razlog zanj je bil glas,
 ki je 11. 10. črke bral angleško ("ti", "aj"); 22. 10. sta oba glasova (Maja
 ElevenLabs, Tatjana Azure) na vzorcu brala slovensko (Luka je poslušal).
@@ -616,8 +616,8 @@ Isti dan preizkušeno in zavrnjeno (Luka): sidrne besede ("es kot Slovenija, te
 kot Triglav") — predolge; imena črk ("es, te, i") — Slovenec tako ne črkuje.
 
 Zakaj: klic ob 06:13 (`RM_iuqfFNCCzC66`, povpraševanje **559**). Prepis je
-zapisal `stina.mauri@gmail.com`, ker se "v" pred "r" izgovori kot [u].
-Asistentka je naslov prebrala z besedami, "mauri" in "mavri" pa zvenita enako,
+zapisal `stina.prauda@gmail.com`, ker se "v" pred soglasnikom izgovori kot [u].
+Asistentka je naslov prebrala z besedami, "prauda" in "pravda" pa zvenita enako,
 zato je stranka napačen naslov potrdila. **Branje z besedami takega naslova ne
 more ujeti nikoli** — ujame ga samo črkovanje.
 
@@ -652,7 +652,7 @@ prekine šum — Maja ima `PREKIN_BESEDE=2`, Tatjana ga nima.
 
 **Prvi klic s črkovanjem ga ni sprožil** (`RM_HLZUiN6RXGtp`, povpraševanje
 **560**, naslov napačen). Model je naslov napisal v govorjeni obliki
-("stinaikmavri afna gmail pika com"), `izgovori_eposte` pa je iskal samo obliko
+("stinaikpravda afna gmail pika com"), `izgovori_eposte` pa je iskal samo obliko
 z `@`. Zdaj `IZGOVORJEN_NASLOV` govorjeno obliko najprej prevede v zapisano, v
 navodilu pa model piše naslov z afno kot znakom. Zaporedja navadnih besed pred
 afno nalašč ne ujame ("Slišala sem janez afna …") — raje brez črkovanja kot
@@ -674,10 +674,10 @@ pika naslov tiho pokvari. Robni primer: naslov, ki se res začne s "tika@", se n
 sestavi in asistentka ga vpraša znova.
 
 **Male črke pri branju naslova** (24. 10. 2026, `CRKE_MALE=1`). Naslov
-`sasa.perkon` je bil pravilno razumljen in zapisan, a ga je Bella izgovorila po
-angleško: velike črke ("S, A, S, A") glasovi berejo kot angleška imena črk.
-Male ("s, a, s, a") zvenijo slovensko (Luka poslušal vzorce A/B/C na Belli). Slovenska
-imena črk ("es, a, es") niso potrebna. Vklopljeno na obeh številkah; za Tatjano
+`sara.pravda` je bil pravilno razumljen in zapisan, a ga je Bella izgovorila po
+angleško: velike črke ("S, A, R, A") glasovi berejo kot angleška imena črk.
+Male ("s, a, r, a") zvenijo slovensko (Luka poslušal vzorce A/B/C na Belli). Slovenska
+imena črk ("es, a, er") niso potrebna. Vklopljeno na obeh številkah; za Tatjano
 (Azure Petra) je bila velika oblika prej prav, malo sem vklopil na Lukovo prošnjo,
 ker je razumevanje e-pošte ključno. Če Petra male črke izgovarja slabše,
 `CRKE_MALE` iz `.env` in `update-secrets`.
@@ -1196,6 +1196,10 @@ Po velikosti tveganja:
    sodelavca — v `config.php` in v obeh `.env` agenta hkrati.
 6. **Povpraševanja in termini nimajo roka hrambe.** V bazi ostanejo do ročnega
    izbrisa. Dnevnike po 14 dneh pobriše prvi zapis v dnevu in dnevni pregled v `cron`.
+7. **Repozitorij je javen.** Popravek po pravem klicu zahteva primer, in ta hitro
+   prinese s seboj ime ali naslov stranke. Pravilo od 25. 12. 2026: v kodi, promptu,
+   testih in dokumentaciji je primer izmišljen in zveni enako (`stina.pravda@gmail.com`,
+   kjer se "v" sliši kot "u"), klic pa označi samo oznaka sobe.
 
 Nižje tveganje, ker je že urejeno: `setup.php` (zna zapisati `config.php`) in
 `data-view.php` (prikazuje osebne podatke) sta izključena iz deploya in na živi

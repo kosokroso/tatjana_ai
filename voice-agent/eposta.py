@@ -50,8 +50,8 @@ CRKE = {
 }
 
 # "ika", "tika" in "ilka" so "pika", kot jo zapiše prepis po telefonu: začetni
-# "p" je šibak kot "s" (22. 10. 2026: "stina tika mavri", "tina ika mauri",
-# "stina ilka mavri"). Napačna razlaga je poceni, ker asistentka naslov prebere
+# "p" je šibak kot "s" (22. 10. 2026: "stina tika pravda", "tina ika prauda",
+# "stina ilka pravda"). Napačna razlaga je poceni, ker asistentka naslov prebere
 # nazaj po črkah; izpuščena pika pa naslov tiho pokvari.
 ZNAKI = {
     "pika": ".", "ika": ".", "tika": ".", "ilka": ".",
@@ -78,7 +78,7 @@ NASLOV_V_BESEDILU = re.compile(r"[A-Za-zČŠŽčšž0-9._%+\-]+@[A-Za-z0-9.\-]+\
 # novak afna gmail pika com", brez afne kot znaka.
 #
 # Brez tega črkovanje nikoli ne steče. Klic 22. 10. 2026 (`RM_HLZUiN6RXGtp`):
-# model je napisal "stinaikmavri afna gmail pika com", `NASLOV_V_BESEDILU` se
+# model je napisal "stinaikpravda afna gmail pika com", `NASLOV_V_BESEDILU` se
 # ni ujel in stranka je slišala staro branje z besedami.
 #
 # Del pred afno sme biti ena beseda ali besede, povezane z ločili. Zaporedja
@@ -100,8 +100,8 @@ LOCILA_IZGOVOR = {".": "pika", "-": "vezaj", "_": "podčrtaj", "+": "plus"}
 
 # Branje nazaj gre po golih črkah: "S, T, I, N, A".
 #
-# Brez črkovanja se "mavri" in "mauri" po telefonu slišita enako: 22. 10. 2026
-# je prepis zapisal "mauri", asistentka je naslov prebrala z besedami in stranka
+# Brez črkovanja se "pravda" in "prauda" po telefonu slišita enako: 22. 10. 2026
+# je prepis zapisal "prauda", asistentka je naslov prebrala z besedami in stranka
 # je napačen naslov potrdila. "V" in "U" pa sta različna.
 #
 # Isti dan zavrnjeno (Luka): sidrne besede ("es kot Slovenija") so predolge,
@@ -179,8 +179,8 @@ def izgovori_eposte(
     info afna ..."), stranki jih ni treba preverjati, črkovanje pa bi bilo dolgo.
 
     `male_crke`: "s, t, i" namesto "S, T, I". Velike črke ElevenLabs glas Bella bere
-    po angleško ("ess", "ej", "aj"); male jih izgovori slovensko (Luka, 24. 10. 2026,
-    naslov sasa.perkon). Azure Petra bere velike prav, zato je to nastavitev po glasu.
+    po angleško ("ess", "ej", "aj"); male jih izgovori slovensko (Luka, 24. 10. 2026).
+    Azure Petra bere velike prav, zato je to nastavitev po glasu.
     """
     neckovani = {n.strip().lower() for n in brez_crkovanja if n and n.strip()}
     besedilo = IZGOVORJEN_NASLOV.sub(_v_zapisano, besedilo)
@@ -224,7 +224,7 @@ def _izgovor(naslov: str, crkuj: bool = True, male_crke: bool = False) -> str:
 
 
 def _po_crkah(del_naslova: str, male_crke: bool = False) -> str:
-    """"mavri" -> "M, A, V, R, I".
+    """"pravda" -> "P, R, A, V, D, A".
 
     Vejice so tu zato, da glas med črkami naredi premor; brez njih je izgovor
     ena dolga beseda in stranka ne more slediti.

@@ -14,6 +14,7 @@ Zadnja posodobitev: 25. 12. 2026
 
 - [ ] **Popravki 25. 12. 2026, nadzor, zasebnost in modeli.** Na strežniku; agenta
       čakata na `lk agent deploy`.
+      - [x] Primeri imen in naslovov v testih, komentarjih in dokumentaciji so izmišljeni
       - [x] Dnevniki: narekovani naslovi in črkovana imena so zakriti, brisanje po 14 dneh drži
       - [x] Okvara med klicem pošlje pošto; dnevni pregled gleda zadnjih 24 ur
       - [x] Po številkah projektov ni mogoče ugibati: tri na klic, deset na dan
@@ -135,25 +136,23 @@ Zadnja posodobitev: 25. 12. 2026
             (`RM_iuqfFNCCzC66`, povpraševanje 559) te poti ni preizkusil:
             naslov je bil potrjen v prvem popravku, "stina" je prepis tokrat
             slišal.
-      - [X] **"mavri" in "mauri" se slišita enako — rešeno** (22. 10.):
-            asistentka del pred afno prebere po golih črkah ("M, A, V, R, I"
-            proti "M, A, U, R, I"). Sidra in imena črk zavrnjena. PROJEKT.md,
+      - [X] **"v" in "u" se v naslovu slišita enako — rešeno** (22. 10.):
+            asistentka del pred afno prebere po golih črkah ("P, R, A, V, D, A"
+            proti "P, R, A, U, D, A"). Sidra in imena črk zavrnjena. PROJEKT.md,
             razdelek 7.
       - [X] Prvi klic s črkovanjem (560) ga ni sprožil: model je pisal naslov
             brez `@`. Popravljeno z `IZGOVORJEN_NASLOV` in navodilom (22. 10.).
       - [X] "pika" → "ika"/"tika"/"ilka" v `ZNAKI` in navodilu (22. 10.).
       - [X] **Črkovano branje deluje po telefonu** (22. 10., `RM_p2r99v2rcgPa`,
-            07:03): klicatelj je v "P, R, I, M, O, Z, pika, M, A, R, K, O, V, E, C"
-            takoj ujel napačen priimek. Po dveh popravkih je povpraševanje **561**
-            oddano z nepotrjeno e-pošto (`primos.makhovec@gmail.com`) in opombo.
-            Že ob 06:52 (sidra) je ujel "U" v "mauri".
+            07:03): klicatelj je v prebranih črkah takoj ujel napačen priimek. Po
+            dveh popravkih je povpraševanje **561** oddano z nepotrjeno e-pošto in
+            opombo. Že ob 06:52 (sidra) je ujel "U" namesto "V".
       - [X] Prošnja za črkovanje usklajena z golimi črkami (22. 10.).
       - [X] **Skakanje v besedo ob narekovanju**: daljše čakanje samo po prošnji za
             podatek (`PODATKI_CAKAJ=1.6`), `VAD_TISINA` ostaja 0.4. Deployano.
       - [ ] Klic po tem: ali Maja počaka, ko si pri imenu ali črkah premolkneš;
             ali običajni odgovori ostajajo hitri. Po potrebi `PODATKI_CAKAJ` 2.0.
-      - [ ] Popravi naslova v povpraševanjih **559** (verjetno `mauri`) in
-            **560** (verjetno `stinatika...`) na `stina.mavri@gmail.com`.
+      - [ ] Popravi naslova v povpraševanjih **559** in **560**; pravega pozna Luka.
       - [ ] **Asistentka skoči v besedo**, ko klicatelj sredi stavka premolkne
             ("Moje ime je … Tone"). `VAD_TISINA=0.4`. Glej odgovor 22. 10.
       - [ ] Razmisli o `PREKIN_BESEDE=2` tudi za Tatjano: branje po črkah je

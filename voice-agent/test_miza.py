@@ -237,12 +237,12 @@ def preveri_opombe_in_nejasno_potrditev() -> None:
     from miza_pravila import NEJASNA_POTRDITEV
 
     # Klic 28. 11. 2026: opomba mora biti v povzetku, da jo gost sliši.
-    p = povzetek_rezervacije("Marjana Semenič", DANES, "20:00", 6, DANES, "otroški stol, ena oseba brez glutena.")
+    p = povzetek_rezervacije("Ana Kovačič", DANES, "20:00", 6, DANES, "otroški stol, ena oseba brez glutena.")
     assert p == (
-        "Rezerviram mizo za 6 oseb, danes, 24. novembra ob 20:00, na ime Marjana Semenič. "
+        "Rezerviram mizo za 6 oseb, danes, 24. novembra ob 20:00, na ime Ana Kovačič. "
         "Opomba: otroški stol, ena oseba brez glutena. Ali drži?"
     ), p
-    assert povzetek_izgovorjen(p, "Marjana Semenič", 6, "20:00")
+    assert povzetek_izgovorjen(p, "Ana Kovačič", 6, "20:00")
     # Brez opombe ostane povzetek kot prej.
     assert "Opomba" not in povzetek_rezervacije("Ana", DANES, "19:00", 2, DANES, "  ")
     n = povzetek_narocila([{"name": "Tiramisu", "qty": 1}], 550, DANES, "19:00", "Ana", DANES, None, "brez oreščkov")
@@ -258,10 +258,10 @@ def preveri_opombe_in_nejasno_potrditev() -> None:
 def preveri_stevila_za_govor() -> None:
     # Klic 28. 11. 2026: datumi in ure so zveneli slabo. Povzetek iz tega klica:
     p = ("Naročam: pica Margerita, 3 krat; pica Pršut, 2 krat. Skupaj 62 evrov. "
-         "Prevzem jutri, 29. novembra ob 12:00, na ime Drejc Kogej. Ali drži?")
+         "Prevzem jutri, 29. novembra ob 12:00, na ime Matej Zupan. Ali drži?")
     assert besedilo_za_govor(p) == (
         "Naročam: pica Margerita, trikrat; pica Pršut, dvakrat. Skupaj dvainšestdeset evrov. "
-        "Prevzem jutri, devetindvajsetega novembra ob dvanajstih, na ime Drejc Kogej. Ali drži?"
+        "Prevzem jutri, devetindvajsetega novembra ob dvanajstih, na ime Matej Zupan. Ali drži?"
     ), besedilo_za_govor(p)
     for zapis, govor in (
         ("za 14,50 €", "za štirinajst evrov in petdeset centov"),
@@ -291,8 +291,8 @@ def preveri_stevila_za_govor() -> None:
 
     # Glas dobi del s števko šele, ko je stavek cel; besedilo brez števk gre takoj.
     assert meja_za_govor("Prevzem jutri, 29. ", True) == -1
-    b = "Prevzem jutri, 29. novembra ob 12:00, na ime Drejc. Ali "
-    assert b[: meja_za_govor(b, True) + 1] == "Prevzem jutri, 29. novembra ob 12:00, na ime Drejc. "
+    b = "Prevzem jutri, 29. novembra ob 12:00, na ime Matej. Ali "
+    assert b[: meja_za_govor(b, True) + 1] == "Prevzem jutri, 29. novembra ob 12:00, na ime Matej. "
     assert meja_za_govor("Dober dan, kako vam ", True) == len("Dober dan, kako vam ") - 1
     # Agencijska Tatjana (brez lastne izgovorjave) ostane pri zamiku ene besede.
     assert meja_za_govor("Prevzem jutri, 29. ", False) == len("Prevzem jutri, 29.")

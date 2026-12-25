@@ -1384,7 +1384,7 @@ class TelefonskiAsistent(Agent):
 
         if eposta_nepotrjena:
             # Po telefonu se "s" pred "t" izgubi (linija reže nad 3,4 kHz) in
-            # 21. 10. 2026 je Stina trikrat slišala "Tina" ter povpraševanja ni
+            # 21. 10. 2026 je stranka trikrat slišala "Tina" ter povpraševanja ni
             # mogla oddati. Povpraševanje ne sme propasti zaradi naslova, kadar
             # imamo telefon — a šele po dveh popravkih, sicer bi model bližnjico
             # izbral namesto črkovanja.

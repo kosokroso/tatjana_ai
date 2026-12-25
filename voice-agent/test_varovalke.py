@@ -521,12 +521,13 @@ def preveri_glas_brez_kljuca() -> None:
 
 
 def preveri_nepotrjeno_eposto() -> None:
-    # Obrati iz klica RM_bp3hDovVKhfp (21. 10. 2026), kjer "Stina" ni mogla oddati.
+    # Obrati iz klica RM_bp3hDovVKhfp (21. 10. 2026), kjer "Stina" ni mogla oddati;
+    # priimek je izmišljen.
     for besedilo in (
         "afna gmail pika com.",
-        "S, T in A. M, A, V, R, I.",
-        "T I N A pika M A V R I afna gmail pika com.",
-        "stina.mavri@gmail.com",
+        "S, T in A. P, R, A, V, D, A.",
+        "T I N A pika P R A V D A afna gmail pika com.",
+        "stina.pravda@gmail.com",
     ):
         assert je_narekovanje_eposte(besedilo), besedilo
     for besedilo in (
@@ -537,7 +538,7 @@ def preveri_nepotrjeno_eposto() -> None:
     ):
         assert not je_narekovanje_eposte(besedilo), besedilo
 
-    opomba = opomba_nepotrjene_eposte("tina pika mavri afna gmail pika com", "tina.mavri@gmail.com",
+    opomba = opomba_nepotrjene_eposte("tina pika pravda afna gmail pika com", "tina.pravda@gmail.com",
                                       "041 234 567", "Fotografiranje 50 artiklov.")
     assert opomba.startswith("E-POŠTA NI POTRJENA."), opomba
     assert "041 234 567" in opomba and "Fotografiranje 50 artiklov." in opomba, opomba
