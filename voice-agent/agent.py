@@ -235,6 +235,12 @@ def besedilo_sporocila(vnos) -> str:
     return ""
 
 
+def zakrij_naslov(naslov: str) -> str:
+    """Za dnevnik: iz njega se vidi domena, stranka pa ne. Besed stranke tja ne pišemo."""
+    pred, _, domena = naslov.rpartition("@")
+    return f"{pred[:1]}***@{domena}"
+
+
 def meritev(kaj: str, zacetek: float) -> None:
     """Zapiše trajanje koraka.
 
@@ -831,8 +837,8 @@ class TelefonskiAsistent(Agent):
 
         self._konec_zaradi_ponavljanja = True
         log.info(
-            "konec klica: %d. ponovitev %r, %d obratov brez orodja",
-            koliko, kljuc, self._brez_orodja,
+            "konec klica: %d. ponovitev, %d obratov brez orodja",
+            koliko, self._brez_orodja,
         )
         asyncio.create_task(self._koncaj_zaradi_ponavljanja())
 
@@ -1016,7 +1022,7 @@ class TelefonskiAsistent(Agent):
         if popravek:
             # Popravljen naslov ni tisti, ki ga je stranka potrdila. Branje nazaj
             # je edino, kar loči popravek od tihe zamenjave naslova.
-            log.info("e-pošta (%s): %r -> %r", popravek, email, naslov)
+            log.info("e-pošta: %s, %s", popravek, zakrij_naslov(naslov))
             return naslov, {
                 "success": False,
                 "data": None,
@@ -1044,11 +1050,11 @@ class TelefonskiAsistent(Agent):
         koliko = self._ponovitve[kljuc]
 
         if koliko == 3:
-            log.info("tretja ponovitev vprašanja: %s", kljuc)
+            log.info("tretja ponovitev vprašanja")
             return None  # odgovori še enkrat, a z opozorilom iz prompta
 
         if koliko >= 4:
-            log.info("četrta ponovitev vprašanja, končujem: %s", kljuc)
+            log.info("četrta ponovitev vprašanja, končujem")
             return {
                 "success": False,
                 "data": None,
@@ -1410,7 +1416,7 @@ class TelefonskiAsistent(Agent):
                     "naslednji_korak": "Prosi stranko, naj naslov pove še enkrat po črkah.",
                 }
             note = opomba_nepotrjene_eposte(email, naslov, telefon, note)
-            log.info("povpraševanje z nepotrjeno e-pošto: %r -> %r", email, zapisan)
+            log.info("povpraševanje z nepotrjeno e-pošto: %s", zakrij_naslov(zapisan))
             naslov = zapisan
         else:
             naslov, napaka = self._preveri_eposto(email, context)
@@ -1465,7 +1471,7 @@ class TelefonskiAsistent(Agent):
         # nikomur, ki potrebuje reševalce. Zapora je v kodi, ker se model v
         # vznemirjenem pogovoru vedno znova zateka k prevezi.
         if je_nujni_primer(razlog):
-            log.warning("preveza zavrnjena, nujni primer: %s", razlog)
+            log.warning("preveza zavrnjena, nujni primer")
             return {
                 "success": False,
                 "data": None,
@@ -1491,7 +1497,7 @@ class TelefonskiAsistent(Agent):
                 ),
             }
 
-        log.info("preveza na sodelavca, razlog: %s", razlog)
+        log.info("preveza na sodelavca")
 
         # Napoved izgovori orodje, ne model. Doslej jo je napovedal model, nato
         # je preveza padla in model jo je napovedal znova - klicatelj je dvakrat

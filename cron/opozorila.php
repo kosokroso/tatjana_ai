@@ -25,6 +25,8 @@ $registry = require __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../ai/guard.php';
 require_once __DIR__ . '/../tools/core/Opozorilo.php';
 
+$registry->logger()->purgeOldLogs();
+
 /** @var string[] $opozorila */
 $opozorila = [];
 

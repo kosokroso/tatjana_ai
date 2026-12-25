@@ -9,6 +9,7 @@ kot obrat. Oboje se brez preizkusa ne opazi, ker se pokaže šele po telefonu.
 """
 
 import asyncio
+import logging
 import os
 import time
 from types import SimpleNamespace
@@ -357,6 +358,51 @@ async def preveri_ugibanje_projektov() -> None:
         agent.poklici_orodje, agent.mašilo = prej
 
 
+async def preveri_dnevnik_brez_podatkov() -> None:
+    """Dnevnik agenta bere vsak z dostopom do LiveKit in ga je mogoče pošiljati drugam."""
+    vrstice: list[str] = []
+
+    class Zbiralnik(logging.Handler):
+        def emit(self, zapis) -> None:
+            vrstice.append(zapis.getMessage())
+
+    async def orodje(*_):
+        return {"success": True, "data": {"id": 1}, "error": None}
+
+    async def tiho(*_, **__):
+        return None
+
+    prej = agent.poklici_orodje, agent.mašilo, agent.log.level
+    agent.poklici_orodje, agent.mašilo = orodje, tiho
+    zbiralnik = Zbiralnik()
+    agent.log.addHandler(zbiralnik)
+    agent.log.setLevel(logging.DEBUG)
+    okolje = SimpleNamespace(session=SimpleNamespace(history=SimpleNamespace(items=[])))
+    try:
+        t = TelefonskiAsistent("", "+38641234567")
+        t.eposta_podjetja = "info@primer.si"
+        # Popravek domene, nepotrjen naslov, nujni primer, preveza in ponavljanje.
+        await t.submit_inquiry(
+            okolje, name="Marko Zupan", phone="", email="marko pika zupan afna mail pika com", potrjeno=True
+        )
+        await t.submit_inquiry(
+            okolje, name="Marko Zupan", phone="041 234 567", email="marko pika zupan afna", potrjeno=True,
+            eposta_nepotrjena=True,
+        )
+        await t.predaj_cloveku(okolje, "Marko Zupan ima infarkt")
+        for _ in range(5):
+            t._preveri_ponovitve("Ali Marko Zupan še dela pri vas")
+    finally:
+        agent.log.removeHandler(zbiralnik)
+        agent.poklici_orodje, agent.mašilo = prej[:2]
+        agent.log.setLevel(prej[2])
+
+    assert len(vrstice) >= 4, vrstice
+    for vrstica in vrstice:
+        for podatek in ("zupan", "infarkt", "234"):
+            assert podatek not in vrstica.lower(), vrstica
+
+
 async def _v_glas(razred, besedilo: str, velikost: int) -> list[str]:
     """Kaj gre v glas, kadar besedilo pride iz modela po kosih. Element na kos."""
     kosi: list[str] = [""]
@@ -664,6 +710,7 @@ if __name__ == "__main__":
     asyncio.run(preveri_oddajo_povprasevanja())
     asyncio.run(preveri_kljuc_oddaje())
     asyncio.run(preveri_ugibanje_projektov())
+    asyncio.run(preveri_dnevnik_brez_podatkov())
     asyncio.run(preveri_naslov_po_kosih())
     asyncio.run(preveri_nujne_primere())
     preveri_kljuc()

@@ -14,6 +14,7 @@ Zadnja posodobitev: 25. 12. 2026
 
 - [ ] **Popravki 25. 12. 2026, nadzor, zasebnost in modeli.** Na strežniku; agenta
       čakata na `lk agent deploy`.
+      - [x] Dnevniki: narekovani naslovi in črkovana imena so zakriti, brisanje po 14 dneh drži
       - [x] Okvara med klicem pošlje pošto; dnevni pregled gleda zadnjih 24 ur
       - [x] Po številkah projektov ni mogoče ugibati: tri na klic, deset na dan
       - [x] Nova namestitev ne začne z modeli, ki jih OpenAI ugasne januarja 2027
@@ -377,6 +378,8 @@ Zadnja posodobitev: 25. 12. 2026
       `APPOINTMENT_LEAD_MIN`, `ALERT_EMAIL`, `INQUIRY_ALERT_DAYS`
 - [ ] **Nastavi cron** v cPanelu, enkrat na dan:
       `/usr/local/bin/php /home/UPORABNIK/public_html/asistent/cron/opozorila.php`
+- [ ] **Določi rok hrambe povpraševanj in terminov** (s pravnikom); izbris nato doda
+      dnevni pregled
 - [ ] **Vklopi zunanji nadzor** (npr. UptimeRobot ali Better Stack, vsakih 5 minut):
       `https://kreativnisplet.si/asistent/api/ai/agent-config.php`, SMS ob vsem, kar ni 200
 - [ ] **Izberi nadzor agenta v LiveKit**: dnevnik agenta v Sentry (skrivnost

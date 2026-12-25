@@ -23,6 +23,13 @@ final class Logger
     private const PII_NAME_KEYS  = ['name', 'customer_name', 'ime'];
     private const PII_HIDE_KEYS  = ['address', 'customer_address', 'naslov', 'note'];
 
+    // Narekovanje po telefonu pride v prepis z besedami ("marko pika zupan afna ...")
+    // ali po črkah ("Z, U, P, A, N"), zato ga vzorca za e-pošto in telefon ne ujameta.
+    private const LOCILO      = '(?:pika|ika|tika|ilka|vezaj|minus|podčrtaj|podcrtaj|plus)';
+    private const CRKA        = '(?:\p{L}|be|ce|če|de|ef|ge|ha|jot|ka|el|em|en|pe|ku|er|es|eš|te|ve|ze|že|iks|ipsilon)';
+    private const PO_CRKAH    = '/(?<!\p{L})' . self::CRKA . '(?:[\s,.-]+(?:' . self::LOCILO . '[\s,.-]+)?' . self::CRKA . '(?!\p{L})){3,}/iu';
+    private const PRED_AFNO   = '/(?:[^\s,]+[\s,]+' . self::LOCILO . '[\s,]+)*(?:[^\s,]+[\s,]+){1,3}(?=(?:afna|at)(?!\p{L}))/iu';
+
     public function __construct(string $logDir, bool $maskPii = true, int $retentionDays = 14)
     {
         $this->logDir        = rtrim($logDir, '/\\');
@@ -76,18 +83,21 @@ final class Logger
             @mkdir($this->logDir, 0750, true);
         }
         $file = $this->logDir . DIRECTORY_SEPARATOR . $prefix . '-' . date('Y-m-d') . '.log';
+        $prvi = !is_file($file);
         $line = json_encode($entry, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . PHP_EOL;
 
         // Napaka pri pisanju loga ne sme podreti odgovora stranki.
         @file_put_contents($file, $line, FILE_APPEND | LOCK_EX);
 
-        // Čiščenje starih logov občasno, ne ob vsakem klicu.
-        if (random_int(1, 50) === 1) {
+        // Enkrat na dan. Do 25. 12. 2026 je brisanje sprožil naključno vsak petdeseti
+        // zapis, zato so pri malo klicih dnevniki ostali dlje od obljubljenega roka.
+        if ($prvi) {
             $this->purgeOldLogs();
         }
     }
 
-    private function purgeOldLogs(): void
+    /** Kliče ga tudi dnevni pregled, da rok velja, kadar klicev ni. */
+    public function purgeOldLogs(): void
     {
         $cutoff = time() - ($this->retentionDays * 86400);
         foreach ((array) glob($this->logDir . DIRECTORY_SEPARATOR . '*.log') as $file) {
@@ -141,7 +151,7 @@ final class Logger
         return $this->scrubText($value);
     }
 
-    /** Prosto besedilo lahko vsebuje številko ali e-pošto sredi stavka. */
+    /** Prosto besedilo lahko vsebuje številko, e-pošto ali narekovanje sredi stavka. */
     private function scrubText(string $text): string
     {
         if (!$this->maskPii) {
@@ -152,9 +162,13 @@ final class Logger
             function ($m) { return $this->maskEmail($m[0]); },
             $text
         );
+        $text = (string) preg_replace([self::PO_CRKAH, self::PRED_AFNO], ['[narekovano]', '[narekovano] '], $text);
         return (string) preg_replace_callback(
-            '/(?:\+?\d[\d\s\/-]{7,}\d)/u',
-            function ($m) { return $this->maskPhone($m[0]); },
+            '/(?:\+?\d[\d\s,\/-]{7,}\d)/u',
+            function ($m) {
+                // Vejica loči tudi naštevanje ("1, 2 ali 3"); številka ima vsaj sedem števk.
+                return strlen((string) preg_replace('/\D+/', '', $m[0])) >= 7 ? $this->maskPhone($m[0]) : $m[0];
+            },
             $text
         );
     }

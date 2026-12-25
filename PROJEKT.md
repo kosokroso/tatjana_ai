@@ -1147,17 +1147,18 @@ vedenjem asistentke, ne za podatke stranke.
 Maskirano v dnevnikih: e-pošta v običajni obliki (`janez@domena.si` →
 `j***@domena.si`), telefonska številka z osmimi ali več ciframi (→
 `[tel:***123]`), polja `address` in `note` (→ `[skrito]`), zadnji oktet naslova
-IP.
+IP. Od 25. 12. 2026 tudi narekovanje: del pred "afna" in štiri ali več zaporednih
+črk (→ `[narekovano]`).
+
+Dnevnik agenta v LiveKit nima podatkov stranke: naslov samo kot `j***@domena.si`,
+razloga preveze in vprašanj ne. Vse to je v prepisu pogovora, ki ima svojo zaščito.
 
 **Ne maskirano, in to je treba vedeti:**
 
 1. **Ime in priimek v prostem besedilu.** Maskiranje imena velja za polja, ki se
    imenujejo `name` ali `ime`, ne za stavek "jaz sem Janez Novak" sredi
    pogovora. Ta ostane zapisan.
-2. **E-pošta, narekovana po črkah.** Po telefonu klicatelj naslov pogosto
-   izgovori ("janez pika novak afna gmail pika com"). Vzorec za e-pošto tega ne
-   prepozna, zato ostane v dnevniku berljiv.
-3. Domena e-pošte in zadnje tri cifre telefonske številke ostanejo tudi pri
+2. Domena e-pošte in zadnje tri cifre telefonske številke ostanejo tudi pri
    maskiranih vnosih.
 
 Dnevniki so torej **psevdonimizirani, ne anonimizirani**. V pogodbi s stranko
@@ -1193,9 +1194,8 @@ Po velikosti tveganja:
    v projekt zahteva dva ujemajoča se podatka, zato sam ključ ne zadošča. Brez
    ključa orodja vrnejo 401 (od 19. 11. 2026). Ukrep: zamenjava ob vsaki menjavi
    sodelavca — v `config.php` in v obeh `.env` agenta hkrati.
-6. **Čiščenje po 14 dneh se sproži naključno**, pri približno vsakem petdesetem
-   zapisu. Pri majhnem prometu lahko star dnevnik ostane dlje, kot pravi
-   politika hrambe. Ukrep: izbris prek `cron`.
+6. **Povpraševanja in termini nimajo roka hrambe.** V bazi ostanejo do ročnega
+   izbrisa. Dnevnike po 14 dneh pobriše prvi zapis v dnevu in dnevni pregled v `cron`.
 
 Nižje tveganje, ker je že urejeno: `setup.php` (zna zapisati `config.php`) in
 `data-view.php` (prikazuje osebne podatke) sta izključena iz deploya in na živi
