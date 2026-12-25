@@ -15,8 +15,10 @@ Zadnja posodobitev: 25. 12. 2026
 - [ ] **Popravki 25. 12. 2026, povpraševanja, iskanje in preveza.** Na strežniku;
       agenta čakata na `lk agent deploy`.
       - [x] Počasna pošta ne zadrži več odgovora, ponovljena oddaja vrne isto številko
-      - [ ] Poženi `sql/povprasevanja-ponovitev.sql` (kopija in vrnitev sta opisani v
-            datoteki). Brez njega ponovljena oddaja še vedno naredi drug zapis.
+      - [x] Dolga opomba povpraševanja ne zavrne več
+      - [ ] Poženi `sql/povprasevanja-nadgradnja.sql` (kopija in vrnitev sta opisani v
+            datoteki). Brez njega ponovljena oddaja še vedno naredi drug zapis,
+            opomba pa je v bazi odrezana pri 500 znakih.
 - [ ] **Popravki 24. 12. 2026.** Na strežniku od 25. 12.; agenta čakata na
       `lk agent deploy`. Preizkus: `cd voice-agent; python test_izpad.py`.
       - [x] Brez nastavitev s strežnika se Tatjana opraviči in odloži

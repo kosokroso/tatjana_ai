@@ -188,10 +188,13 @@ Odda povpraševanje stranke, da jo podjetje pokliče nazaj. Piše v bazo, enako 
 | `phone` | **da** | Telefon za povratni klic; mora vsebovati vsaj 8 števk |
 | `email` | **da** | Preveri se s `FILTER_VALIDATE_EMAIL` |
 | `confirmed` | **da** | `true` šele, ko je stranka povzetek potrdila; brez tega se nič ne zapiše |
-| `product` | ne | Kaj stranka želi, z njenimi besedami |
-| `quantity` | ne | Količina, kot jo je povedala: "3 kubike", "2 paleti" |
-| `note` | ne | Ozek dovoz, želeni teden ipd., do 500 znakov |
+| `product` | ne | Kaj stranka želi, z njenimi besedami, do 160 znakov |
+| `quantity` | ne | Količina, kot jo je povedala: "3 kubike", "2 paleti", do 60 znakov |
+| `note` | ne | Ozek dovoz, želeni teden ipd., do 2000 znakov |
 | `request_key` | ne | Poljuben ključ oddaje, do 64 znakov. Ponovitev z istim ključem vrne isto številko in zapiše zadnje podatke. Brez ključa je vsaka oddaja novo povpraševanje |
+
+Daljše besedilo v `product`, `quantity` in `note` povpraševanja ne zavrne: v bazi se
+odreže in konča z "…", po e-pošti pride celo.
 
 Nadomestki namesto podatka ("ime priimek", "neznano", "test@test.com" …) se
 zavrnejo. Primer spodaj z `confirmed: true` in veljavnimi polji zapiše pravo

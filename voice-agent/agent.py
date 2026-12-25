@@ -543,15 +543,12 @@ def je_narekovanje_eposte(besedilo: str) -> bool:
 
 
 def opomba_nepotrjene_eposte(slisano: str, naslov: str, telefon: str, opomba: str | None) -> str:
-    """Opomba za povpraševanje, oddano z naslovom, ki ga stranka ni potrdila.
-
-    Strežnik zavrne opombo, daljšo od 500 znakov, in z njo celo povpraševanje.
-    """
+    """Opomba za povpraševanje, oddano z naslovom, ki ga stranka ni potrdila."""
     glava = f'E-POŠTA NI POTRJENA. Slišano: "{(slisano or "").strip()}"'
     if naslov:
         glava += f" (sestavljeno: {naslov})"
     glava += f". Pokličite stranko na {telefon} in naslov preverite."
-    return (glava + (" " + opomba.strip() if opomba and opomba.strip() else ""))[:500]
+    return glava + (" " + opomba.strip() if opomba and opomba.strip() else "")
 
 
 def _zgodovina(context: RunContext) -> list:

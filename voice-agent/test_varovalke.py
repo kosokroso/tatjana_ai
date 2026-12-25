@@ -406,8 +406,8 @@ def preveri_nepotrjeno_eposto() -> None:
                                       "041 234 567", "Fotografiranje 50 artiklov.")
     assert opomba.startswith("E-POŠTA NI POTRJENA."), opomba
     assert "041 234 567" in opomba and "Fotografiranje 50 artiklov." in opomba, opomba
-    # Strežnik zavrne opombo nad 500 znaki in z njo celo povpraševanje.
-    assert len(opomba_nepotrjene_eposte("x", "", "041 234 567", "a" * 2000)) == 500
+    # Kar je stranka povedala, pride do sodelavca celo. Dolžino uredi strežnik.
+    assert "a" * 2000 in opomba_nepotrjene_eposte("x", "", "041 234 567", "a" * 2000)
 
 
 class _Glas(tts.TTS):

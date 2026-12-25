@@ -229,7 +229,7 @@ function poslji(array $zahtevki, bool $obrazec = false): array
         $c = curl_init($naslov);
         curl_setopt_array($c, [
             CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => $obrazec ? http_build_query($vsebina) : json_encode($vsebina),
+            CURLOPT_POSTFIELDS     => $obrazec ? http_build_query($vsebina) : json_encode($vsebina, JSON_UNESCAPED_UNICODE), // kot httpx v agentu
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT        => 30,
             CURLOPT_HTTPHEADER     => $obrazec ? [] : ['Content-Type: application/json', 'X-Tool-Secret: preizkus'],

@@ -100,7 +100,7 @@ CREATE TABLE ai_inquiries (
   email       VARCHAR(160) NOT NULL,
   product     VARCHAR(160) NULL,
   quantity    VARCHAR(60)  NULL,
-  note        VARCHAR(500) NULL,
+  note        VARCHAR(2000) NULL,
   source      VARCHAR(20)  NOT NULL DEFAULT 'chat' COMMENT 'chat | voice',
   status      ENUM('new','handled','discarded') NOT NULL DEFAULT 'new',
   request_key VARCHAR(64)  NULL COMMENT 'ponovljena oddaja z istim kljucem je isto povprasevanje',

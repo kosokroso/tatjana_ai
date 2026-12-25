@@ -56,9 +56,12 @@ final class InquiryTool extends Tool
         $phone = $this->requireString($input, 'phone', 40);
         $email = $this->requireString($input, 'email', 160);
 
-        $product  = $this->optionalString($input, 'product', 160);
-        $quantity = $this->optionalString($input, 'quantity', 60);
-        $note     = $this->optionalString($input, 'note', 500);
+        // Dolžina teh treh ni razlog za zavrnitev: opis orodja modelu veli, naj
+        // zapiše vse, in zavrnjeno povpraševanje je izgubljena stranka. Baza shrani,
+        // kolikor gre v stolpec, podjetje pa dobi celo besedilo po pošti.
+        $product  = $this->optionalString($input, 'product', PHP_INT_MAX);
+        $quantity = $this->optionalString($input, 'quantity', PHP_INT_MAX);
+        $note     = $this->optionalString($input, 'note', PHP_INT_MAX);
 
         // Nadomestki, ki jih model vpise, kadar podatka nima. Zapisano
         // povprasevanje s takim poljem je slabse od nobenega: nekdo ga bo

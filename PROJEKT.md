@@ -208,7 +208,7 @@ stranko se spremenijo tri vrstice.
 - `voice-agent/.env.v2`, `voice-agent/livekit-v2.toml` — nastavitve druge številke (razdelek 7)
 - `sql/schema.sql` — samo struktura, brez podatkov; `ai-storitve.sql`,
   `storitve-znanje.sql`, `nero.sql`, `delovni-cas-24-7.sql` so vsebina za uvoz;
-  `povprasevanja-ponovitev.sql` je nadgradnja obstoječe baze, z navodilom za kopijo
+  `povprasevanja-nadgradnja.sql` je nadgradnja obstoječe baze, z navodilom za kopijo
   in vrnitev nazaj
 - `data/business-info.json` — roki in pogoji plačila
 - `tests/test-tools.sh` — 27 testov orodij prek HTTP; `tests/test-krisp.php` — števec Krispa
@@ -581,8 +581,7 @@ e-pošta obvezna v agentu in na strežniku, povpraševanje ni bilo oddano. Zdaj
   stranko`. Koda to dovoli šele po treh obratih z narekovanjem
   (`NAREKOVANJ_PRED_NEPOTRJENO`), sicer vrne navodilo za črkovanje. Kadar iz
   slišanega ni mogoče sestaviti naslova, gre `eposta.ni.potrjena@<domena podjetja>`,
-  ker strežnik zahteva veljaven naslov. Opomba je odrezana na 500 znakov — daljšo
-  strežnik zavrne skupaj s povpraševanjem.
+  ker strežnik zahteva veljaven naslov.
 
 Preverjeno: `test_varovalke.py` (`preveri_nepotrjeno_eposto`), `test_eposta.py`
 in trikrat `gpt-5.6-sol` na Stininem pogovoru — vsakič je prosil za črkovanje,
@@ -990,6 +989,11 @@ odgovoru (`Endpoint::oddajPredKoncem`). Do 25. 12. 2026 je odgovor čakal nanjo:
 poštni strežnik si sme vzeti 10 s na korak, agent pa po 6 s javi napako in odda
 še enkrat. Koliko traja oddaja, pokaže vrstica `orodje:submit-inquiry` v dnevniku
 agenta.
+
+**Dolga opomba povpraševanja ne zavrne.** Opis orodja modelu veli, naj zapiše vse,
+strežnik pa je do 25. 12. 2026 opombo nad 500 znakov zavrnil skupaj s
+povpraševanjem. Zdaj baza shrani, kolikor gre v stolpec (odrezano se konča z "…"),
+po pošti pa gre celo besedilo. Enako velja za `product` in `quantity`.
 
 **Ključ oddaje je na povpraševanje, ne na klic.** Agent ga zamenja, ko strežnik
 potrdi zapis, zato drugo povpraševanje v istem klicu dobi svojo številko. Ponovitev

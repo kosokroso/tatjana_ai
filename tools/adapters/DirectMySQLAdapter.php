@@ -271,13 +271,14 @@ final class DirectMySQLAdapter implements AdapterInterface
 
     public function createInquiry(array $inquiry): array
     {
+        $vTabeli   = $this->stolpci('inquiries');
         $vrednosti = [
             ':name'     => $inquiry['name'],
             ':phone'    => $inquiry['phone'],
             ':email'    => $inquiry['email']    ?? null,
-            ':product'  => $inquiry['product']  ?? null,
-            ':quantity' => $inquiry['quantity'] ?? null,
-            ':note'     => $inquiry['note']     ?? null,
+            ':product'  => self::zaStolpec($inquiry['product']  ?? null, $vTabeli['product']  ?? 'varchar(160)'),
+            ':quantity' => self::zaStolpec($inquiry['quantity'] ?? null, $vTabeli['quantity'] ?? 'varchar(60)'),
+            ':note'     => self::zaStolpec($inquiry['note']     ?? null, $vTabeli['note']     ?? 'varchar(500)'),
             ':source'   => $inquiry['source']   ?? 'chat',
         ];
         $stolpci = 'name, phone, email, product, quantity, note, source';
@@ -286,7 +287,7 @@ final class DirectMySQLAdapter implements AdapterInterface
 
         try {
             $kljuc = (string) ($inquiry['request_key'] ?? '');
-            if ($kljuc !== '' && isset($this->stolpci('inquiries')['request_key'])) {
+            if ($kljuc !== '' && isset($vTabeli['request_key'])) {
                 $vrednosti[':request_key'] = $kljuc;
                 $stolpci .= ', request_key';
                 $mesta   .= ', :request_key';
@@ -314,6 +315,20 @@ final class DirectMySQLAdapter implements AdapterInterface
             error_log('DirectMySQLAdapter::createInquiry: ' . $e->getMessage());
             throw new AdapterException('Povpraševanja ni bilo mogoče shraniti.');
         }
+    }
+
+    /**
+     * Besedilo, kolikor ga gre v stolpec. Odrezano se konča s "…", da se v skrbniški
+     * strani vidi, da ni celo.
+     */
+    private static function zaStolpec(?string $besedilo, string $vrsta): ?string
+    {
+        $meja = (int) preg_replace('/\D+/', '', $vrsta);
+        if ($besedilo === null || $meja === 0 || mb_strlen($besedilo) <= $meja) {
+            return $besedilo;
+        }
+
+        return mb_substr($besedilo, 0, $meja - 1) . '…';
     }
 
     /**

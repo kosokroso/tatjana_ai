@@ -51,6 +51,18 @@ preveri('enaka ponovitev ne pošlje druge pošte, popravek jo', array_column($sp
 $drugo = $oddaj($naslov, $stranka + ['request_key' => 'klic-2']);
 preveri('drug ključ je novo povpraševanje', $drugo['json']['data']['id'] > $id, true);
 
+echo "Dolga opomba\n";
+$opomba = static fn(int $id) => $n->pdo->query("SELECT note FROM ai_inquiries WHERE id = $id")->fetchColumn();
+$dolga  = str_repeat('Želi katalog izdelkov, rok marec. ', 40) . 'Konec.'; // 1366 znakov
+$obseg  = str_repeat('okoli petdeset podstrani ', 5) . 'in blog';
+$izid   = $oddaj($naslov, ['note' => $dolga, 'quantity' => $obseg] + $stranka);
+preveri('povpraševanje je sprejeto', $izid['json']['success'] ?? null, true);
+$telo = prejetaPosta($posta, 4)[3][1];
+preveri('podjetje dobi po pošti celo besedilo', str_contains($telo, $dolga) && str_contains($telo, $obseg), true);
+preveri('v bazi je cela opomba', $opomba($izid['json']['data']['id']), $dolga);
+$izid = $oddaj($naslov, ['note' => str_repeat('č', 3000)] + $stranka);
+preveri('predolga za bazo se odreže z oznako', $opomba($izid['json']['data']['id']), str_repeat('č', 1999) . '…');
+
 echo "Star agent brez ključa\n";
 $a = $oddaj($naslov, $stranka);
 $b = $oddaj($naslov, $stranka);
@@ -71,13 +83,16 @@ preveri('v bazi je en zapis', $n->stevilo('ai_inquiries') - $prej, 1);
 echo "Stara baza, preden lastnik požene SQL\n";
 $tabela = static fn() => preg_replace('/ AUTO_INCREMENT=\d+/', '', $n->pdo->query('SHOW CREATE TABLE ai_inquiries')->fetch()['Create Table']);
 $sveza  = $tabela();
-$sql    = file_get_contents(__DIR__ . '/../sql/povprasevanja-ponovitev.sql');
+$sql    = file_get_contents(__DIR__ . '/../sql/povprasevanja-nadgradnja.sql');
 preg_match('/^-- +(ALTER TABLE .*;)\s*$/m', $sql, $nazaj);
 $n->pozeni($nazaj[1]);
+$n->pdo->exec('DELETE FROM ai_inquiries WHERE CHAR_LENGTH(note) > 500');
+$n->pdo->exec('ALTER TABLE ai_inquiries MODIFY note VARCHAR(500) NULL');
 $prej = $n->stevilo('ai_inquiries');
-$izid = $oddaj($naslov, $stranka + ['request_key' => 'klic-3']);
+$izid = $oddaj($naslov, ['note' => $dolga] + $stranka + ['request_key' => 'klic-3']);
 preveri('oddaja uspe', $izid['json']['success'] ?? null, true);
 preveri('zapis je v bazi', $n->stevilo('ai_inquiries') - $prej, 1);
+preveri('opomba je odrezana na stari stolpec', $opomba($izid['json']['data']['id']), mb_substr($dolga, 0, 499) . '…');
 
 echo "Nadgradnja stare baze\n";
 $prej = $n->pdo->query('SELECT id, name, phone, email, product, note, created_at FROM ai_inquiries ORDER BY id')->fetchAll();
