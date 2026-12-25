@@ -46,9 +46,11 @@ from livekit.plugins import azure, openai, silero
 from eposta import (
     brez_stresic,
     izgovori_eposte,
+    je_naslov,
     meja_pred_naslovom,
     popravi_naslov,
     prebran_naslov,
+    sestavi_naslov,
 )
 from izgovorjava import besedilo_za_govor, meja_za_govor
 
@@ -951,14 +953,31 @@ class TelefonskiAsistent(Agent):
                 return False
         return False
 
-    def _preveri_eposto(self, email: str | None) -> tuple[str, dict | None]:
+    def _naslov_stranke(self, email: str | None, context: RunContext) -> tuple[str, str]:
+        """`popravi_naslov`, ki popravek domene ponudi samo enkrat.
+
+        mail.com obstaja, čeprav je večinoma preslišan gmail.com. Kdor po prebranem
+        popravku ostane pri svojem, ima prav. Če je nazadnje slišal in potrdil popravek,
+        velja ta, tudi kadar model v polje spet vpiše staro domeno.
+        """
+        naslov, popravek = popravi_naslov(email or "")
+        povedan = sestavi_naslov(email or "")
+        if (
+            naslov == povedan
+            or not self._ze_vprasano(povedan.rpartition("@")[2], context)
+            or self._stranka_je_slisala(naslov, context)
+        ):
+            return naslov, popravek
+        return povedan, "" if je_naslov(email or "") else popravek
+
+    def _preveri_eposto(self, email: str | None, context: RunContext) -> tuple[str, dict | None]:
         """Vrne (naslov, napaka). Napaka je odgovor orodja, ki ga vrneš modelu.
 
         Narekovan naslov sestavi koda, ne model: ta je izpuščal "afno", črko
         "es" zapisal kot "se", enkrat pa je v to polje vpisal telefonsko
         številko. Glej eposta.py in test_eposta.py.
         """
-        naslov, popravek = popravi_naslov(email or "")
+        naslov, popravek = self._naslov_stranke(email, context)
         if not naslov:
             return "", {
                 "success": False,
@@ -1159,7 +1178,7 @@ class TelefonskiAsistent(Agent):
         # E-pošta je pri terminu neobvezna, a če jo stranka da, gre nanjo
         # potrdilo — napačen naslov pomeni potrdilo neznancu.
         if email:
-            email, napaka = self._preveri_eposto(email)
+            email, napaka = self._preveri_eposto(email, context)
             if napaka:
                 return napaka
 
@@ -1273,7 +1292,7 @@ class TelefonskiAsistent(Agent):
         # zapisal naslov, ki ga stranka ni slišala. Kadar naslova ne prepoznamo v
         # povedanem, ga prosimo prebrati še enkrat, potem pa povpraševanja zaradi
         # tega ne zadržujemo več.
-        naslov, _ = popravi_naslov(email or "")
+        naslov, _ = self._naslov_stranke(email, context)
         if (
             naslov
             and not eposta_nepotrjena
@@ -1339,7 +1358,7 @@ class TelefonskiAsistent(Agent):
                         "kar pove."
                     ),
                 }
-            naslov, _ = popravi_naslov(email or "")
+            naslov, _ = self._naslov_stranke(email, context)
             domena = (getattr(self, "eposta_podjetja", "") or "").rpartition("@")[2]
             # Strežnik zahteva veljaven naslov; kadar iz slišanega ni mogoče
             # sestaviti nobenega, gre nadomestni na domeno podjetja in opomba pove zakaj.
@@ -1355,7 +1374,7 @@ class TelefonskiAsistent(Agent):
             log.info("povpraševanje z nepotrjeno e-pošto: %r -> %r", email, zapisan)
             naslov = zapisan
         else:
-            naslov, napaka = self._preveri_eposto(email)
+            naslov, napaka = self._preveri_eposto(email, context)
             if napaka:
                 return napaka
 

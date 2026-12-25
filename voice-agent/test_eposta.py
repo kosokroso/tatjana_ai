@@ -56,6 +56,10 @@ preveri(
 # nazaj in čaka na novo potrditev.
 preveri("domena mimo", popravi_naslov("ana@gmial.com"), ("ana@gmail.com", "domena popravljena"))
 preveri("tuja domena ostane", popravi_naslov("ana@mojepodjetje.si"), ("ana@mojepodjetje.si", ""))
+preveri("kratka domena mimo", popravi_naslov("ana@t2.net"), ("ana@t-2.net", "domena popravljena"))
+# Pri treh črkah sta dve napaki že druga domena: podjetje dom.si ni ministrstvo.
+for _domena in ("gov.hr", "dom.si", "gzs.si", "nova.si"):
+    preveri(f"{_domena} ni gov.si", popravi_naslov(f"ana@{_domena}"), (f"ana@{_domena}", ""))
 
 # Kar ni naslov, mora ostati prazno: polje brez naslova pomeni vprašanje
 # stranki, ne ugibanje.
@@ -114,6 +118,13 @@ preveri(
     "govorjen naslov podjetja ostane z besedami",
     izgovori_eposte("Pišite na info afna kreativnisplet pika si.", ("info@kreativnisplet.si",)),
     "Pišite na info afna kreativnisplet pika si.",
+)
+# Glas pove, kar je model zapisal. Popravljena domena bi se slišala kot "gmail" tudi
+# potem, ko stranka vztraja pri mail.com.
+preveri(
+    "govorjena domena ostane",
+    izgovori_eposte("ana afna mail pika com"),
+    "A, N, A afna mail pika com",
 )
 # Zaporedja navadnih besed ne ujamemo: raje brez črkovanja kot napačen naslov.
 preveri(

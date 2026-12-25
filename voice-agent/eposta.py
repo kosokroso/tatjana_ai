@@ -139,22 +139,27 @@ def popravi_naslov(besedilo: str) -> tuple[str, str]:
     Neprazen razlog pomeni, da naslov ni tak, kot ga je stranka potrdila, zato
     ga mora asistentka prebrati nazaj in počakati na novo potrditev.
     """
+    povedan = sestavi_naslov(besedilo)
+    if not povedan:
+        return "", ""
+
+    naslov, zamenjana = _popravi_domeno(povedan)
+    if not je_naslov(besedilo):
+        return naslov, "sestavljeno iz narekovanja"
+    return naslov, "domena popravljena" if zamenjana else ""
+
+
+def sestavi_naslov(besedilo: str) -> str:
+    """Naslov, kot je bil povedan: narekovanje je sestavljeno, domena ni popravljena.
+
+    Prazno pomeni, da uporabnega naslova ni: klicatelj ga zavrne z vprašanjem in ne
+    ugiba naprej.
+    """
     izvirnik = (besedilo or "").strip().lower()
-    if not izvirnik:
-        return "", ""
-
     if je_naslov(izvirnik):
-        naslov, zamenjana = _popravi_domeno(izvirnik)
-        return naslov, "domena popravljena" if zamenjana else ""
-
+        return izvirnik
     sestavljen = _iz_narekovanja(izvirnik)
-    if not je_naslov(sestavljen):
-        # Nič uporabnega — naslov vrnemo prazen, da ga klicatelj zavrne z
-        # vprašanjem, in ne ugibamo naprej.
-        return "", ""
-
-    naslov, _ = _popravi_domeno(sestavljen)
-    return naslov, "sestavljeno iz narekovanja"
+    return sestavljen if je_naslov(sestavljen) else ""
 
 
 def izgovori_eposte(
@@ -209,8 +214,7 @@ def meja_pred_naslovom(besedilo: str, meja: int) -> int:
 
 def _v_zapisano(ujeto: "re.Match[str]") -> str:
     """Govorjeno obliko prevede v zapisano, da jo zna prebrati `_izgovor`."""
-    naslov, _ = popravi_naslov(ujeto.group(0))
-    return naslov or ujeto.group(0)
+    return sestavi_naslov(ujeto.group(0)) or ujeto.group(0)
 
 
 def _izgovor(naslov: str, crkuj: bool = True, male_crke: bool = False) -> str:
@@ -297,7 +301,9 @@ def _popravi_domeno(naslov: str) -> tuple[str, bool]:
         return naslov, False
 
     najblizja = min(RAZPOZNANE_DOMENE, key=lambda znana: _razdalja(domena, znana))
-    if _razdalja(domena, najblizja) <= 2:
+    # Pri kratkem imenu sta dve napaki že druga domena: "dom.si" bi postal "gov.si".
+    dovoljeno = 2 if len(najblizja.partition(".")[0]) > 4 else 1
+    if _razdalja(domena, najblizja) <= dovoljeno:
         return f"{lokalno}@{najblizja}", True
     return naslov, False
 

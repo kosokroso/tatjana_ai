@@ -187,11 +187,19 @@ async def preveri_oddajo_povprasevanja() -> None:
                 vloga = "assistant" if kdo == "T" else "user"
                 self.vnosi.append(llm.ChatMessage(role=vloga, content=[besedilo]))
 
+        def okolje(self) -> SimpleNamespace:
+            return SimpleNamespace(session=SimpleNamespace(history=SimpleNamespace(items=self.vnosi)))
+
         async def oddaj(self, **drugace) -> bool:
-            okolje = SimpleNamespace(session=SimpleNamespace(history=SimpleNamespace(items=self.vnosi)))
             podatki = {"name": "Marko Zupan", "phone": "", "email": naslov, "potrjeno": True, **drugace}
-            izid = await self.asistent.submit_inquiry(okolje, **podatki)
+            izid = await self.asistent.submit_inquiry(self.okolje(), **podatki)
             assert izid["success"] or izid["naslednji_korak"], izid
+            return izid["success"]
+
+        async def rezerviraj(self, email: str) -> bool:
+            izid = await self.asistent.rezerviraj_termin(
+                self.okolje(), "2027-01-08 10:00", "Marko Zupan", email=email
+            )
             return izid["success"]
 
     povzetek = f"T: Torej Marko Zupan, {naslov}, spletna stran. Oddam?"
@@ -248,6 +256,29 @@ async def preveri_oddajo_povprasevanja() -> None:
 
         # Brez zgodovine zapora ne drži: povpraševanje ne sme pasti zaradi dnevnika.
         assert await Pogovor().oddaj()
+
+        # mail.com je večinoma preslišan gmail.com, zato popravek ponudimo. Kdor po
+        # njem ostane pri svojem, ima prav; prej se je popravek vračal brez konca.
+        redka = "marko.zupan@mail.com"
+        for zapis in (redka, "marko pika zupan afna mail pika com"):
+            p = Pogovor(f"T: Marko Zupan, {zapis}. Oddam?", "S: Ja.")
+            assert not await p.oddaj(email=zapis) and not await p.oddaj(email=zapis), zapis
+            p.dodaj(povzetek, "S: Ne, mail pika com, brez g.", f"T: Marko Zupan, {redka}. Prav?", "S: Ja.")
+            assert await p.oddaj(email=redka), zapis
+            assert poslano[-1]["email"] == redka, poslano[-1]
+        # Isto pri terminu.
+        p = Pogovor(f"T: Petek ob desetih, {redka}. Drži?", "S: Ja.")
+        assert not await p.rezerviraj(redka)
+        p.dodaj(f"T: Vaš naslov je {naslov}?", "S: Ne, mail.", f"T: {redka}. Prav?", "S: Ja.")
+        assert await p.rezerviraj(redka)
+        assert poslano[-1]["email"] == redka, poslano[-1]
+        # Stranka je potrdila gmail.com, model pa je v polje spet vpisal mail.com.
+        p = Pogovor(f"T: Petek ob desetih, {redka}. Drži?", "S: Ja.")
+        assert not await p.rezerviraj(redka)
+        p.dodaj(f"T: Vaš naslov je {naslov}?", "S: Ja.")
+        assert not await p.rezerviraj(redka)
+        assert await p.rezerviraj(naslov)
+        assert poslano[-1]["email"] == naslov, poslano[-1]
     finally:
         agent.poklici_orodje, agent.mašilo = prej
 
