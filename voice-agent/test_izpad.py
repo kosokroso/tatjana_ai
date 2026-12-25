@@ -115,6 +115,7 @@ class Klic:
         self.glas_zamudi = 0  # koliko povedi naj se prvič izteče, nato pa uspe
         self.odgovor_modela = "Seveda, povejte mi več. "
         self.najprej_orodje = False
+        self.orodja: set[str] = set()  # kaj je agent ponudil modelu
         # Kar agent pričakuje od JobContext.
         self.room = self.job = None
         self.ob_zakljucku: list = []
@@ -271,6 +272,7 @@ def pripravi(klic: Klic):
 
     class Model(llm.LLM):
         def chat(self, *, chat_ctx, tools=None, conn_options=lazno.DEFAULT_API_CONNECT_OPTIONS, **_):
+            klic.orodja = {orodje.id for orodje in tools or []}
             return Odgovor(self, chat_ctx=chat_ctx, tools=tools or [], conn_options=conn_options)
 
     class Seja(AgentSession):
@@ -620,6 +622,28 @@ async def miza_model_sredi(klic):
     await _miza(klic).vstopna_tocka(klic)
     await _model_sredi(klic, TELEFON)
     assert (await klic.sporoceno())["okvara"] == "model (APIConnectionError)", _Streznik.konci
+
+
+# ---------- V6: stranka brez terminov ----------
+
+TERMINI = {"prosti_termini", "rezerviraj_termin"}
+
+
+async def v6_termini_izklopljeni(klic):
+    NASTAVITVE["tools"] = ["product-lookup", "submit-inquiry"]
+    agent = pripravi(klic)
+    await agent.vstopna_tocka(klic)
+    await _stranka(klic, "Rad bi sestanek")
+    assert not klic.orodja & TERMINI, klic.orodja
+    assert {"submit_inquiry", "koncaj_pogovor", "predaj_cloveku"} <= klic.orodja, klic.orodja
+
+
+async def v6_star_streznik_ne_pove_orodij(klic):
+    # Prej objavljen strežnik seznama ne pošlje. Klic mora teči kot doslej.
+    agent = pripravi(klic)
+    await agent.vstopna_tocka(klic)
+    await _stranka(klic, "Rad bi sestanek")
+    assert TERMINI <= klic.orodja, klic.orodja
 
 
 SCENARIJI = {

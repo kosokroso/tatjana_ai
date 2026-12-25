@@ -39,8 +39,12 @@ define('ADAPTER', 'DirectMySQLAdapter');
 
 // ---------------------------------------------------------------
 // Tooli, ki so dovoljeni prek HTTP. Karkoli drugega vrne 404.
+//
+// 'appointment' (rezervacija sestankov) ni na seznamu: dodaj ga samo stranki, ki termine
+// res potrebuje. Praznikov in hkratnih rezervacij še ne pozna (TODO.md). Brez njega
+// asistentka željo po sestanku zapiše kot povpraševanje.
 // ---------------------------------------------------------------
-define('ALLOWED_TOOLS', ['product-lookup', 'order-lookup', 'business-info', 'submit-inquiry', 'knowledge-lookup', 'appointment']);
+define('ALLOWED_TOOLS', ['product-lookup', 'order-lookup', 'business-info', 'submit-inquiry', 'knowledge-lookup']);
 
 // ---------------------------------------------------------------
 // Logging

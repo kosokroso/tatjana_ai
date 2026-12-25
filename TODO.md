@@ -375,6 +375,9 @@ Zadnja posodobitev: 25. 12. 2026
 
 ## Pred javnim zagonom
 
+- [x] Nova stranka začne brez terminov. Preizkus: `tests/test-orodja.php`
+- [ ] **Pred vklopom terminov pri prvi stranki:** prazniki, zaklep ob hkratnih
+      rezervacijah, preverba delovnega časa in pošta podjetju ob rezervaciji
 - [x] **Povej klicatelju, da se klic snema** — `CALL_RECORDING_NOTICE` v pozdravu
 - [x] **Obvestilo o snemanju velja tudi brez vpisa v `config.php`** na strežniku
 - [x] **Pozdrav pove, da govori digitalna asistentka**; na vprašanje o robotu odgovori

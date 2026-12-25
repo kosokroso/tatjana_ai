@@ -238,7 +238,10 @@ define('DB_CHARSET', 'utf8mb4');
 define('DB_PREFIX', {$q($v['db_prefix'] ?: 'ai_')});
 
 define('ADAPTER', 'DirectMySQLAdapter');
-define('ALLOWED_TOOLS', ['product-lookup', 'order-lookup', 'business-info', 'submit-inquiry', 'knowledge-lookup', 'appointment']);
+// 'appointment' (rezervacija sestankov) ni na seznamu: dodaj ga samo stranki, ki termine
+// res potrebuje. Praznikov in hkratnih rezervacij še ne pozna (TODO.md). Brez njega
+// asistentka željo po sestanku zapiše kot povpraševanje.
+define('ALLOWED_TOOLS', ['product-lookup', 'order-lookup', 'business-info', 'submit-inquiry', 'knowledge-lookup']);
 
 // ---------------------------------------------------------------- dnevniki
 define('LOG_DIR', __DIR__ . '/logs');

@@ -49,6 +49,11 @@ if ($prompt === false) {
     odgovori(500, ['error' => 'Sistemskega prompta ni mogoče prebrati.']);
 }
 
+$orodja = defined('ALLOWED_TOOLS') ? array_values(ALLOWED_TOOLS) : [];
+if (!in_array('appointment', $orodja, true)) {
+    $prompt = brez_terminov($prompt);
+}
+
 $ime      = defined('BUSINESS_NAME') ? BUSINESS_NAME : '';
 $rodilnik = defined('BUSINESS_NAME_RODILNIK') && BUSINESS_NAME_RODILNIK !== ''
     ? BUSINESS_NAME_RODILNIK
@@ -150,7 +155,27 @@ odgovori(200, [
     'business_email' => defined('BUSINESS_EMAIL') ? BUSINESS_EMAIL : '',
     'system_prompt'  => $prompt,
     'greeting'       => sestavi_pozdrav($ime),
+    // Agent iz seznama skrije orodja, ki jih stranka nima. Starejši agent ga prezre.
+    'tools'          => $orodja,
 ]);
+
+/**
+ * Navodila za stranko, ki terminov nima.
+ *
+ * Samo izklopljeno orodje ni dovolj: asistentka bi termin ponudila, dobila 404 in se
+ * opravičila za okvaro. Zato razdelek o sestankih zamenja pot do povratnega klica.
+ */
+function brez_terminov(string $prompt): string
+{
+    $razdelek = "## Sestanki\n\n"
+        . "- Sestankov, ogledov in posvetov ne rezerviraš in prostih ur ne poznaš. Kadar jih stranka želi, "
+        . "zabeleži povpraševanje: v opombo zapiši, da želi sestanek, in kdaj ji ustreza.\n"
+        . "- Povej, da uro potrdi sodelavec. Dneva in ure ne obljubi, tudi če stranka vztraja.\n\n";
+
+    $novi = preg_replace('/^## Sestanki\R.*?(?=^## |\z)/msu', $razdelek, $prompt, 1, $zamenjav);
+    // Brez razdelka v promptu gre pravilo na konec, da vseeno velja.
+    return $novi !== null && $zamenjav === 1 ? $novi : rtrim($prompt) . "\n\n" . $razdelek;
+}
 
 /**
  * Pozdrav, s katerim se asistent javi na telefon.

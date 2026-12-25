@@ -381,6 +381,18 @@ enaka: nekatere nastavitve so samo tam, ključi pa so lokalno lahko stari.
 številka bi lahko obmolknila. `lk agent deploy` brez `--secrets-file` skrivnosti ne
 spremeni (preverjeno v izvorni kodi `lk` 2.19.3).
 
+### Stranka brez terminov (25. 12. 2026)
+
+Termini so privzeto izklopljeni: `appointment` ni v `ALLOWED_TOOLS` nove namestitve.
+Strežnik takrat v promptu zamenja razdelek o sestankih, agentu pa pove, katera orodja
+ima stranka, da jih modelu sploh ne ponudi. Samo izklopljeno orodje ne bi bilo dovolj:
+Tatjana bi termin ponudila, dobila 404 in se opravičila za okvaro. Željo po sestanku
+zapiše kot povpraševanje.
+
+Razlog za privzeti izklop: rezervacija ne pozna praznikov, hkratna klica lahko dobita
+isti termin, podjetje pa o rezervaciji ne dobi pošte. Obstoječe namestitve z
+`appointment` v `config.php` delajo kot prej.
+
 ### Tatjana V2 — druga številka za predstavitev (21. 10. 2026)
 
 Namen: na sestanku zaigrati dva glasova na dveh številkah brez dveh baz in dveh

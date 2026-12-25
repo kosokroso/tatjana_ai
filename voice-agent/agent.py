@@ -2133,6 +2133,19 @@ def nastavljive_izboljsave() -> dict:
     return izbrano
 
 
+async def skrij_izklopljena_orodja(asistent: Agent, nastavitve: dict) -> None:
+    """Stranki brez terminov modelu ne ponudi orodij zanje.
+
+    Strežnik jih zavrne s 404, a model tega ne ve vnaprej: termin bi ponudil in se nato
+    opravičil za okvaro. Strežnik, ki seznama še ne pošilja, pusti vsa orodja.
+    """
+    dovoljena = nastavitve.get("tools")
+    if isinstance(dovoljena, list) and "appointment" not in dovoljena:
+        await asistent.update_tools(
+            [o for o in asistent.tools if o.id not in ("prosti_termini", "rezerviraj_termin")]
+        )
+
+
 async def ogrej_predpomnilnik(model: llm.LLM, asistent: Agent) -> None:
     """Pošlje prompt in orodja modelu, medtem ko asistentka še pozdravlja.
 
@@ -2525,6 +2538,7 @@ si ga nazadnje slišala.
         identiteta,
         nastavitve.get("transfer_phone") or "",
     )
+    await skrij_izklopljena_orodja(asistent, nastavitve)
     # Kontakt podjetja rabi agent sam, kadar klic konča brez modela.
     asistent.telefon_podjetja = (nastavitve.get("business_phone") or "").strip()
     asistent.eposta_podjetja = (nastavitve.get("business_email") or "").strip()
