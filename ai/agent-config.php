@@ -149,22 +149,30 @@ odgovori(200, [
     'business_phone' => defined('BUSINESS_PHONE') ? BUSINESS_PHONE : '',
     'business_email' => defined('BUSINESS_EMAIL') ? BUSINESS_EMAIL : '',
     'system_prompt'  => $prompt,
-    'greeting'       => sestavi_pozdrav($rodilnik),
+    'greeting'       => sestavi_pozdrav($ime),
 ]);
 
 /**
  * Pozdrav, s katerim se asistent javi na telefon.
  *
+ * "Digitalna asistentka" je v prvem stavku, ker mora klicatelj izvedeti, da ne govori
+ * s človekom (50. člen Akta o UI). Ime podjetja je v osnovni obliki: za besedo
+ * "podjetja" se ne sklanja.
+ *
  * Obvestilo o snemanju pride takoj za predstavitvijo in pred vprasanjem — ne na
  * konec. Klicatelj mora vedeti, da se snema, preden kaj pove, sicer je obvestilo
- * brez pomena.
+ * brez pomena. Brez konstante v config.php velja običajno besedilo, ker LiveKit klic
+ * posname ne glede nanjo; izklopi ga samo prazna vrednost.
  */
-function sestavi_pozdrav(string $rodilnik): string
+function sestavi_pozdrav(string $podjetje): string
 {
     $ime = defined('ASSISTANT_NAME') ? ASSISTANT_NAME : 'asistent';
-    $pozdrav = 'Pozdravljeni, tukaj ' . $ime . ' iz ' . ($rodilnik !== '' ? $rodilnik : 'podjetja') . '.';
+    $pozdrav = 'Pozdravljeni, tukaj ' . $ime . ', digitalna asistentka'
+        . ($podjetje !== '' ? ' podjetja ' . $podjetje : '') . '.';
 
-    $obvestilo = defined('CALL_RECORDING_NOTICE') ? trim((string) CALL_RECORDING_NOTICE) : '';
+    $obvestilo = trim(defined('CALL_RECORDING_NOTICE')
+        ? (string) CALL_RECORDING_NOTICE
+        : 'Klic se snema zaradi kakovosti storitve.');
     if ($obvestilo !== '') {
         $pozdrav .= ' ' . rtrim($obvestilo, '.') . '.';
     }

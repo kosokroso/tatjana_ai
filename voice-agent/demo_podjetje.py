@@ -154,9 +154,8 @@ def nastavitve() -> dict:
     }.items():
         prompt = prompt.replace(kljuc, vrednost)
 
-    # Naš prompt ima seznam naših področij in en stavek z našim imenom.
+    # Naš prompt ima seznam naših področij.
     prompt = re.sub(r"## Področja dela\n.*?(?=\n## )", _podrocja(p), prompt, flags=re.S)
-    prompt = prompt.replace("Kreativnega spleta", rodilnik).replace("Kreativni Splet", ime)
 
     if _na_pamet(p):
         prompt = prompt.replace("Delovni čas preveri z orodjem — ne navajaj ga po spominu.",
@@ -189,7 +188,7 @@ def nastavitve() -> dict:
         "business_phone": p.get("telefon", ""),
         "business_email": p.get("eposta", ""),
         "system_prompt": prompt,
-        "greeting": f"Pozdravljeni, tukaj {asistentka} iz {rodilnik}. Kako vam lahko pomagam?",
+        "greeting": f"Pozdravljeni, tukaj {asistentka}, digitalna asistentka podjetja {ime}. Kako vam lahko pomagam?",
     }
 
 

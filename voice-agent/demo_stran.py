@@ -106,7 +106,7 @@ Vrni JSON z natanko temi ključi:
 {
   "podjetje": {
     "ime": "ime, kot ga rečejo ljudje, z veliko začetnico lastnega imena (npr. 'Gostilna Pri Hrastu', brez d.o.o.)",
-    "ime_rodilnik": "ime v rodilniku za stavek 'tukaj Tatjana iz ...'",
+    "ime_rodilnik": "ime v rodilniku za stavek 'iz ...'",
     "ime_mestnik": "ime v mestniku za stavek 'v ...'",
     "opis": "en do dva stavka, s čim se ukvarja",
     "telefon": "", "eposta": "", "naslov": "",

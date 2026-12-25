@@ -945,7 +945,14 @@ se agent v oblaku ustavi, in ko povpraševanje čaka več kot dva dni.
 ### 9.7 Posnetki klicev kot gradivo — delno
 
 Obvestilo o snemanju je **narejeno**: `CALL_RECORDING_NOTICE` pride v pozdrav
-takoj za predstavitvijo, torej preden klicatelj kaj pove.
+takoj za predstavitvijo, torej preden klicatelj kaj pove. Od 25. 12. 2026 velja
+običajno besedilo tudi, kadar konstante v `config.php` ni; prej je tak strežnik klic
+snemal brez obvestila. Izklopi ga samo prazna vrednost.
+
+**Tatjana se predstavi kot digitalna asistentka** (Luka, 25. 12. 2026), na vprašanje
+"A si ti robot?" pa odgovori, da ni človek. Prej se je predstavila samo z imenom in
+podjetjem, vprašanju o robotu pa se je izognila. Akt o UI (50. člen) razkritje
+zahteva od 2. 8. 2026; besedilo mora potrditi še pravnik.
 
 Uporaba posnetkov pa čaka na 9.1, ker brez nabora preizkusnih pogovorov nimajo
 kam. Ko bo ta obstajal, je vir nadzorna plošča LiveKit — **Agents → tatjana →

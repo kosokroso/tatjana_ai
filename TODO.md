@@ -376,8 +376,10 @@ Zadnja posodobitev: 25. 12. 2026
 ## Pred javnim zagonom
 
 - [x] **Povej klicatelju, da se klic snema** — `CALL_RECORDING_NOTICE` v pozdravu
-- [ ] **Vpiši besedilo obvestila o snemanju v `config.php` na strežniku.**
-      Brez tega obvestila ni, snemanje pa teče.
+- [x] **Obvestilo o snemanju velja tudi brez vpisa v `config.php`** na strežniku
+- [x] **Pozdrav pove, da govori digitalna asistentka**; na vprašanje o robotu odgovori
+      naravnost. Preizkus: `tests/test-pozdrav.php`
+- [ ] **Pravnik potrdi besedilo pozdrava** in obvestila o snemanju
 - [x] **Ustvari novi tabeli**: `ai_knowledge` in `ai_appointments` iz `sql/schema.sql`
 - [x] **Dodaj nove konstante v `config.php`**: `knowledge-lookup` in `appointment`
       v `ALLOWED_TOOLS`, `APPOINTMENT_MINUTES`, `APPOINTMENT_DAYS_AHEAD`,

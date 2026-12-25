@@ -491,7 +491,7 @@ $vseVredu   = !in_array(false, array_column($preverbe, 1), true);
         <input id="business_name" name="business_name" value="<?= v($vnos, 'business_name') ?>" required></div>
       <div><label for="business_name_rodilnik">Ime podjetja v rodilniku</label>
         <input id="business_name_rodilnik" name="business_name_rodilnik" value="<?= v($vnos, 'business_name_rodilnik') ?>" placeholder="Kreativnega spleta">
-        <p class="namig">Za pozdrav "… iz Kreativnega spleta". Prazno = osnovna oblika.</p></div>
+        <p class="namig">Za stavke z "iz …". Prazno = osnovna oblika.</p></div>
       <div><label for="business_name_mestnik">Ime podjetja v mestniku</label>
         <input id="business_name_mestnik" name="business_name_mestnik" value="<?= v($vnos, 'business_name_mestnik') ?>" placeholder="Kreativnem spletu">
         <p class="namig">Za "pri …". Slovenščine ni mogoče zanesljivo sklanjati samodejno.</p></div>
