@@ -65,7 +65,7 @@ final class PreizkusnaNamestitev
         register_shutdown_function([$this, 'pospravi']);
 
         $koren = dirname(__DIR__);
-        foreach (['tools', 'sql', 'data'] as $podmapa) {
+        foreach (['tools', 'sql', 'data', 'ai', 'cron'] as $podmapa) {
             self::prepisi("$koren/$podmapa", "{$this->mapa}/$podmapa");
         }
         foreach (['bootstrap.php', 'setup.php'] as $datoteka) {
@@ -113,6 +113,7 @@ final class PreizkusnaNamestitev
             'DB_PREFIX'     => 'ai_',
             'ALLOWED_TOOLS' => ['submit-inquiry', 'knowledge-lookup'],
             'LOG_DIR'       => $this->mapa . '/logs',
+            'SYSTEM_PROMPT_FILE' => $this->mapa . '/ai/system-prompt.txt',
             'TOOL_SECRET'   => 'preizkus',
             'BUSINESS_NAME' => 'Preizkus',
         ];

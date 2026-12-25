@@ -42,16 +42,19 @@ class _Streznik(BaseHTTPRequestHandler):
     """Lažno gostovanje: nastavitve, vratar in orodja."""
 
     zahtevkov = 0
+    konci: list[dict] = []  # kaj je agent sporočil vratarju ob koncu klica
 
     def do_POST(self) -> None:
-        self.rfile.read(int(self.headers.get("content-length") or 0))
+        vsebina = self.rfile.read(int(self.headers.get("content-length") or 0))
         stanje, telo = 200, '{"success": true, "data": null}'
         if self.path.endswith("call-guard.php"):
             telo = '{"allow": true, "max_seconds": 600}'
+            if json.loads(vsebina)["action"] == "end":
+                _Streznik.konci.append(json.loads(vsebina))
         elif self.path.endswith("agent-config.php"):
             _Streznik.zahtevkov += 1
             telo = json.dumps(NASTAVITVE)
-            if SCENARIJ == "k1-403":
+            if SCENARIJ in ("k1-403", "v11-nastavitve"):
                 stanje, telo = 403, "<html>403</html>"
             elif SCENARIJ == "k1-brez-odziva":
                 time.sleep(8)
@@ -114,6 +117,7 @@ class Klic:
         self.najprej_orodje = False
         # Kar agent pričakuje od JobContext.
         self.room = self.job = None
+        self.ob_zakljucku: list = []
 
     def cas(self) -> float:
         return time.perf_counter() - self.zacetek
@@ -142,7 +146,14 @@ class Klic:
     def simulation_context(self):
         return None
 
-    def add_shutdown_callback(self, _) -> None: ...
+    def add_shutdown_callback(self, opravilo) -> None:
+        self.ob_zakljucku.append(opravilo)
+
+    async def sporoceno(self) -> dict:
+        """Zaključi klic kot LiveKit in vrne, kaj je izvedel vratar."""
+        await asyncio.gather(*(opravilo() for opravilo in self.ob_zakljucku))
+        assert len(_Streznik.konci) == 1, _Streznik.konci
+        return _Streznik.konci[0]
 
     def delete_room(self, *_, **__):
         if self.konec is None:
@@ -272,7 +283,7 @@ def pripravi(klic: Klic):
 
     agent.AgentSession = Seja
     agent.openai = SimpleNamespace(LLM=lambda **_: Model())
-    if SCENARIJ.startswith("k2-rezerva"):
+    if "rezerva" in SCENARIJ:
         agent.glavni_glas, agent.azure_glas = TekociGlas, RezervniGlas
         os.environ["TTS_PONUDNIK"] = "elevenlabs"
     else:
@@ -527,6 +538,53 @@ async def k2_seja_zaprta_zaradi_napake(klic):
     assert await _pocakaj(lambda: klic.konec is not None, 3), "seja zaprta, soba odprta"
 
 
+# ---------- V11: okvara pride do strežnika, ta pa obvesti skrbnika ----------
+
+
+async def v11_zdrav_klic(klic):
+    agent = pripravi(klic)
+    await agent.vstopna_tocka(klic)
+    await _stranka(klic, "Zanima me spletna stran")
+    assert "okvara" not in await klic.sporoceno()
+
+
+async def v11_model(klic):
+    agent = pripravi(klic)
+    await agent.vstopna_tocka(klic)
+    await _model_sredi(klic, NASTAVITVE["business_phone"])
+    assert (await klic.sporoceno())["okvara"] == "model (APIConnectionError)", _Streznik.konci
+
+
+async def v11_nastavitve(klic):
+    agent = pripravi(klic)
+    await agent.vstopna_tocka(klic)
+    assert (await klic.sporoceno())["okvara"] == "strežnik ni dal nastavitev", _Streznik.konci
+
+
+async def v11_zacetek(klic):
+    agent = pripravi(klic)
+
+    def pokvarjen_glas():
+        raise ValueError("napačna nastavitev glasu")
+
+    agent.izberi_glas = pokvarjen_glas
+    try:
+        await agent.vstopna_tocka(klic)
+    except ValueError:
+        pass
+    assert (await klic.sporoceno())["okvara"] == "začetek klica (ValueError)", _Streznik.konci
+
+
+async def v11_rezerva(klic):
+    # Klic teče naprej, skrbnik pa mora izvedeti, da glavni glas ne dela.
+    agent = pripravi(klic)
+    klic.glas_pada = -1
+    await agent.vstopna_tocka(klic)
+    await _stranka(klic, "Zanima me spletna stran")
+    assert klic.konec is None
+    assert (await klic.sporoceno())["okvara"] == "glavni glas ne dela, govoril je rezervni", _Streznik.konci
+
+
 # ---------- restavracijski agent si deli glas in ravnanje ob napaki ----------
 
 
@@ -561,6 +619,7 @@ async def miza_glas_pozdrav(klic):
 async def miza_model_sredi(klic):
     await _miza(klic).vstopna_tocka(klic)
     await _model_sredi(klic, TELEFON)
+    assert (await klic.sporoceno())["okvara"] == "model (APIConnectionError)", _Streznik.konci
 
 
 SCENARIJI = {

@@ -104,6 +104,9 @@ read -rs TOOL_SECRET && export TOOL_SECRET
 BASE_URL=https://domena.si/asistent bash tests/test-tools.sh
 ```
 
+Po vsakem deployu odpri `https://domena.si/asistent/api/ai/agent-config.php`. `{"ok":true}`
+pomeni, da delajo nastavitve in baza; vse drugo, da klic ne bo stekel.
+
 Vsi testi morajo biti zeleni. Zadnji štirje so varnostni: `GET` na tool vrne 405,
 mapa `logs/` ni dosegljiva prek brskalnika, zahtevek brez skrivnosti in z napačno
 skrivnostjo vrne 401. Noben test ne zapiše povpraševanja.
@@ -138,6 +141,8 @@ Ukinjeno 17. 10. 2026. `widget.js` ne obstaja več; glej PROJEKT.md, razdelek 16
 - [ ] Naročilo se ne razkrije brez ujemajočega kontakta
 - [ ] V OpenAI nastavljena mesečna omejitev porabe
 - [ ] Dnevna varnostna kopija `ai_` tabel v cronu
+- [ ] `ALERT_EMAIL` je nastavljen, `cron/opozorila.php` teče enkrat na dan
+- [ ] Zunanji nadzor bere `/asistent/api/ai/agent-config.php` in javi vse, kar ni 200
 - [ ] Delovni čas in pogoji plačila preverjeni, ne privzeti
 
 ## Koliko stane

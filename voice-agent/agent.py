@@ -117,6 +117,21 @@ async def poklici_orodje(pot: str, vsebina: dict) -> dict:
         }
 
 
+# Kaj je v tem klicu odpovedalo. Ob koncu gre na strežnik, ta pa pošlje pošto: dnevnika
+# v LiveKit nihče ne gleda. Globalno zadošča, ker LiveKit vsak klic pelje v svojem procesu.
+_okvare: list[str] = []
+VRSTE_OKVAR = {"stt_error": "prepis", "llm_error": "model", "tts_error": "glas"}
+
+
+def zabelezi_okvaro(kaj: str, napaka: object = None) -> None:
+    """Zapiše vrsto in kodo napake, ne njenega besedila: v njem je lahko del pogovora."""
+    if napaka is not None:
+        koda = getattr(napaka, "status_code", None)
+        kaj += f" ({type(napaka).__name__}{f' {koda}' if koda and koda > 0 else ''})"
+    if kaj not in _okvare:
+        _okvare.append(kaj)
+
+
 async def vprasaj_vratarja(
     dejanje: str, klicatelj: str, sekund: int = 0, krisp: bool = False
 ) -> dict:
@@ -131,6 +146,9 @@ async def vprasaj_vratarja(
     if dejanje == "end":
         vsebina["seconds"] = sekund
         vsebina["krisp"] = krisp
+        if _okvare:
+            vsebina["okvara"] = ", ".join(_okvare)
+            _okvare.clear()
 
     try:
         r = await odjemalec().post(f"{TOOLS_BASE_URL}/ai/call-guard.php", json=vsebina)
@@ -2166,7 +2184,12 @@ async def opravici_se_in_odlozi(ctx: agents.JobContext, klicatelj: str, identite
     """
     session = AgentSession(tts=izberi_glas(), vad=None)
     await session.start(room=ctx.room, agent=TelefonskiAsistent("", klicatelj, identiteta, ""))
-    await povej_opravicilo(session, "Pozdravljeni. " + opravicilo_ob_okvari())
+    # Vratar je druga datoteka in lahko dela: 24. 11. 2026 je gostovanje zaprlo samo nastavitve.
+    zabelezi_okvaro("strežnik ni dal nastavitev")
+    await asyncio.gather(
+        povej_opravicilo(session, "Pozdravljeni. " + opravicilo_ob_okvari()),
+        vprasaj_vratarja("end", klicatelj),
+    )
     await odlozi(ctx)
 
 
@@ -2203,7 +2226,9 @@ def spremljaj_napake(
     vnaprej in potem zavrže, stranka pa v obeh primerih ni ostala brez česa.
     Napake glasu na ročici ni, zato pride iz dogodka.
     """
-    stanje = {"model": 0, "glas": 0, "slisna": False, "konec": False, "od": 0.0, "odgovor": None}
+    stanje = {
+        "model": 0, "glas": 0, "slisna": False, "konec": False, "od": 0.0, "odgovor": None, "napaka": None,
+    }
     naloge: set[asyncio.Task] = set()
 
     def zazeni(opravilo) -> None:
@@ -2218,6 +2243,8 @@ def spremljaj_napake(
             return
         stanje["konec"] = True
         log.error("klic končan zaradi okvare: %s", {k: stanje[k] for k in ("model", "glas")})
+        zadnja = stanje["napaka"]
+        zabelezi_okvaro(VRSTE_OKVAR.get(getattr(zadnja, "type", ""), "seja"), getattr(zadnja, "error", None))
         if z_opravicilom:
             await povej_opravicilo(session, opravicilo_ob_okvari(telefon))
         await odlozi(ctx)
@@ -2260,7 +2287,7 @@ def spremljaj_napake(
             dogodek.speech_handle.add_done_callback(ob_koncu_odgovora)
 
     def ob_napaki(dogodek) -> None:
-        napaka = dogodek.error
+        napaka = stanje["napaka"] = dogodek.error
         vrsta = getattr(napaka, "type", "")
         iztek = isinstance(getattr(napaka, "error", None), APITimeoutError)
         if vrsta == "tts_error":
@@ -2283,6 +2310,13 @@ def spremljaj_napake(
         if dogodek.reason == CloseReason.ERROR:
             zazeni(koncaj(z_opravicilom=False))
 
+    def ob_menjavi_glasu(dogodek) -> None:
+        # Klic teče naprej z rezervo in brez tega nihče ne izve, da glavni ne dela.
+        if not dogodek.available:
+            zabelezi_okvaro("glavni glas ne dela, govoril je rezervni")
+
+    if isinstance(session.tts, GlasZRezervo):
+        session.tts.on("tts_availability_changed", ob_menjavi_glasu)
     session.on("speech_created", ob_govoru)
     session.on("error", ob_napaki)
     session.on("agent_state_changed", ob_stanju)
@@ -2297,8 +2331,9 @@ async def ali_odlozi(ctx: agents.JobContext, klic) -> None:
     """
     try:
         await klic
-    except Exception:
+    except Exception as e:
         log.exception("začetek klica je padel, zapiram sobo")
+        zabelezi_okvaro("začetek klica", e)
         await odlozi(ctx)
         raise
 

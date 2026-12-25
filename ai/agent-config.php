@@ -9,6 +9,10 @@
  *
  * Zaščiteno s TOOL_SECRET: prompt razkriva, kako je asistent nastavljen, in
  * je zato koristen vsakomur, ki bi ga hotel pretentati.
+ *
+ * GET (brez skrivnosti) pove samo, ali strežnik lahko vodi klic: 200 ali 503. Je za
+ * zunanji nadzor in namenoma na isti poti, kot jo rabi agent: 24. 11. 2026 je
+ * gostovanje zaprlo samo to datoteko, vse drugo pa je delalo.
  */
 
 $registry = require __DIR__ . '/../bootstrap.php';
@@ -17,8 +21,19 @@ header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
 
+if (in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
+    $dela = defined('TOOL_SECRET') && TOOL_SECRET !== '' && is_readable(SYSTEM_PROMPT_FILE);
+    try {
+        $registry->adapter()->listProducts();
+    } catch (Throwable $e) {
+        error_log('agent-config: nadzor: ' . $e->getMessage());
+        $dela = false;
+    }
+    odgovori($dela ? 200 : 503, ['ok' => $dela]);
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
-    header('Allow: POST');
+    header('Allow: GET, HEAD, POST');
     odgovori(405, ['error' => 'Dovoljena je samo metoda POST.']);
 }
 

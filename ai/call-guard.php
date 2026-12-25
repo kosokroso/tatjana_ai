@@ -14,15 +14,17 @@
  *   { "action": "start", "caller": "+38641234567", "agent": "maja" }
  *       -> { "allow": true,  "max_seconds": 600, "krisp_sekund_mesec": 1840 }
  *       -> { "allow": false, "reason": "dnevna_meja_minut" }
- *   { "action": "end", "caller": "+38641234567", "seconds": 143, "agent": "maja", "krisp": true }
+ *   { "action": "end", "caller": "+38641234567", "seconds": 143, "agent": "maja", "krisp": true,
+ *     "okvara": "model (APIStatusError 429)" }
  *       -> { "ok": true }
  *
- * `agent` in `krisp` sta neobvezna: stari agent ju ne pošlje in vse dela kot prej.
+ * `agent`, `krisp` in `okvara` so neobvezni: stari agent jih ne pošlje in vse dela kot
+ * prej. `okvara` pride samo, kadar je kaj odpovedalo; skrbnik takrat dobi pošto.
  * `krisp_sekund_mesec` je poraba odstranjevanja glasov v ozadju tega agenta v
  * tekočem mesecu; po njej agent izbere plačljiv ali brezplačen filter.
  */
 
-require __DIR__ . '/../bootstrap.php';
+$registry = require __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../tools/core/KrispPoraba.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -91,10 +93,55 @@ if ($dejanje === 'end') {
     if (!empty($telo['krisp'])) {
         $krisp->dodaj($agent, $sekund);
     }
+    $okvara = is_string($telo['okvara'] ?? null) ? mb_substr(trim($telo['okvara']), 0, 300) : '';
+    if ($okvara !== '') {
+        javi_okvaro($registry->logger(), KrispPoraba::jeVeljavenAgent($agent) ? $agent : 'neznan', $okvara);
+    }
     odgovori(200, ['ok' => true]);
 }
 
 odgovori(400, ['error' => 'Neznano dejanje. Pricakujem start ali end.']);
+
+/**
+ * Do 25. 12. 2026 je za klic, ki ga je končala okvara, vedel samo dnevnik v LiveKit.
+ *
+ * Pošta gre največ enkrat na uro za vsako številko: ko zmanjka kreditov, pade vsak
+ * klic, in sto enakih sporočil bi zasulo predal. Vse prešteje dnevni pregled.
+ */
+function javi_okvaro(Logger $dnevnik, string $agent, string $okvara): void
+{
+    $dnevnik->logToolCall([
+        'tool'       => 'klic',
+        'source'     => $agent,
+        'success'    => false,
+        'error_code' => 'okvara',
+        'error'      => $okvara,
+    ]);
+    if (!(new RateLimiter(LOG_DIR . '/ratelimit', 1, 3600))->allow('okvara:' . $agent)) {
+        return;
+    }
+
+    register_shutdown_function(static function () use ($agent, $okvara): void {
+        require_once __DIR__ . '/../tools/core/Endpoint.php';
+        require_once __DIR__ . '/../tools/core/Opozorilo.php';
+        Endpoint::oddajPredKoncem(); // agent se zapira in na pošto ne sme čakati
+
+        $napaka = Opozorilo::poslji(
+            'Okvara pri klicu (' . $agent . ')',
+            "Med klicem je nekaj odpovedalo.\n\n"
+            . 'Kdaj:   ' . date('d.m.Y H:i') . "\n"
+            . 'Agent:  ' . $agent . "\n"
+            . 'Kaj:    ' . $okvara . "\n\n"
+            . "Pokliči številko in preveri, ali se asistentka oglasi in odgovarja.\n"
+            . "Koda 401 pomeni napačen ključ, 402 ali 429 porabljen kredit pri ponudniku.\n"
+            . "Podrobnosti so v LiveKit Cloud pri tem klicu.\n\n"
+            . "O novih okvarah istega agenta to uro ne pride več nobeno sporočilo.\n"
+        );
+        if ($napaka !== null) {
+            error_log('call-guard: opozorila o okvari ni bilo mogoce poslati: ' . $napaka);
+        }
+    });
+}
 
 function odgovori(int $status, array $podatki): void
 {

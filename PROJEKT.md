@@ -195,6 +195,7 @@ stranko se spremenijo tri vrstice.
 
 ### Ostalo
 - `cron/opozorila.php` — dnevni pregled; pošlje pošto samo, kadar je kaj narobe
+- `tools/core/Opozorilo.php` — pošta skrbniku; rabita jo dnevni pregled in vratar klicev
 - `voice-agent/agent.py` — telefonski agent (LiveKit Agents, Python)
 - `voice-agent/Dockerfile` — slika za LiveKit Cloud; `download-files` teče ob gradnji, da se Silero ne prenaša ob vsakem hladnem zagonu
 - `voice-agent/livekit.toml` — veže mapo na oblačnega agenta. **Ni v gitu** (vezan na računalnik, razkriva gostiteljsko ime projekta). Ustvari ga `lk agent config --id CA_PiXjcGNWErxB`
@@ -300,6 +301,20 @@ sejo, sobe pa ne. Zato:
 Najdaljša tišina v preizkusu z lažnimi ponudniki: model ali Azure brez odziva
 dobrih 20 s, ElevenLabs brez odziva dobrih 10 s do prevzema rezerve. Povezava, ki
 jo ponudnik takoj zavrne, pomeni 0,2 s do rezerve.
+
+Kdo izve, da asistentka ne dela:
+
+- **Klic konča okvara ali glas prevzame rezerva.** Agent ob koncu klica to pove
+  vratarju (`okvara`), ta pošlje pošto na `ALERT_EMAIL`, največ eno na uro za vsako
+  številko. V njej sta samo vrsta in koda napake, ker je v besedilu napake lahko del
+  pogovora.
+- **Strežnik ali baza ne dela.** Tega strežnik ne more sporočiti sam. Zunanji nadzor
+  bere `GET /asistent/api/ai/agent-config.php`: 200 pomeni, da klic lahko steče, 503,
+  da ne. Pot je ista kot agentova, ker je 24. 11. 2026 gostovanje zaprlo samo njo.
+- **Agent v LiveKit ne teče.** Klic se ne začne in strežnik ne izve ničesar. Tega
+  zgornja dva ne pokrijeta.
+- **Vse drugo** (povpraševanja, ki čakajo, napake orodij v zadnjih 24 urah) pove
+  dnevni `cron/opozorila.php`.
 
 **Osebni podatki:** dnevniki maskirajo telefone, e-pošto, imena in zadnji oktet
 IP. Hranijo se 14 dni. Mapa `logs/` je zaprta z `.htaccess`. Celotna pot zapisa

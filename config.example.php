@@ -237,9 +237,10 @@ define('BUSINESS_DESCRIPTION', 'Podjetje izdeluje spletne strani in spletne trgo
 define('INQUIRY_EMAIL_TO',   '');
 define('INQUIRY_EMAIL_FROM', '');
 
-// Naslov za opozorila iz cron/opozorila.php: prekoracen proracun, telefonske
-// minute pri meji, povprasevanja, ki predolgo cakajo, napake orodij, baza brez
-// odziva. Prazno = uporabi INQUIRY_EMAIL_TO.
+// Naslov za opozorila. Takoj: okvara med klicem (ai/call-guard.php). Enkrat na dan
+// iz cron/opozorila.php: prekoracen proracun, telefonske minute pri meji,
+// povprasevanja, ki predolgo cakajo, napake orodij, baza brez odziva.
+// Prazno = uporabi INQUIRY_EMAIL_TO.
 //
 // Cron v cPanelu, enkrat na dan:
 //   /usr/local/bin/php /home/UPORABNIK/public_html/asistent/cron/opozorila.php

@@ -23,6 +23,7 @@ if (PHP_SAPI !== 'cli') {
 
 $registry = require __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../ai/guard.php';
+require_once __DIR__ . '/../tools/core/Opozorilo.php';
 
 /** @var string[] $opozorila */
 $opozorila = [];
@@ -93,29 +94,33 @@ try {
 }
 
 // ---------------------------------------------------------------
-// 4. Napake orodij v današnjem dnevniku
+// 4. Napake orodij in okvare klicev v zadnjih 24 urah
 // ---------------------------------------------------------------
 try {
-    $dnevnik = LOG_DIR . '/tool-calls-' . date('Y-m-d') . '.log';
-    if (is_readable($dnevnik)) {
-        $napake = [];
-        foreach (file($dnevnik, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $vrstica) {
+    // Pregled teče enkrat na dan. Samo današnji dnevnik bi izpustil vse, kar se je
+    // zgodilo po včerajšnjem pregledu.
+    $od     = time() - 86400;
+    $napake = [];
+    foreach (array_unique([date('Y-m-d', $od), date('Y-m-d')]) as $dan) {
+        $dnevnik = LOG_DIR . '/tool-calls-' . $dan . '.log';
+        foreach (@file($dnevnik, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $vrstica) {
             $zapis = json_decode($vrstica, true);
-            if (is_array($zapis) && empty($zapis['success'])) {
+            if (is_array($zapis) && empty($zapis['success']) && strtotime((string) ($zapis['ts'] ?? '')) >= $od) {
                 $koda = (string) ($zapis['error_code'] ?? 'brez kode');
                 $napake[$koda] = ($napake[$koda] ?? 0) + 1;
             }
         }
-        // invalid_input in not_found sta pričakovana: stranka se zmoti, projekta
-        // ni. Opozorilo zaslužijo samo napake, ki pomenijo pokvarjen sistem.
-        unset($napake['invalid_input'], $napake['not_found'], $napake['rate_limited']);
-        if ($napake) {
-            $deli = [];
-            foreach ($napake as $koda => $koliko) {
-                $deli[] = $koda . ': ' . $koliko . 'x';
-            }
-            $opozorila[] = 'Napake orodij danes — ' . implode(', ', $deli);
+    }
+    // Te so pričakovane: stranka se zmoti, projekta ni. Opozorilo zaslužijo samo
+    // napake, ki pomenijo pokvarjen sistem.
+    unset($napake['invalid_input'], $napake['not_found'], $napake['rate_limited'], $napake['verification_failed']);
+    if ($napake) {
+        ksort($napake);
+        $deli = [];
+        foreach ($napake as $koda => $koliko) {
+            $deli[] = $koda . ': ' . $koliko . 'x';
         }
+        $opozorila[] = 'Napake v zadnjih 24 urah — ' . implode(', ', $deli);
     }
 } catch (Throwable $e) {
     $opozorila[] = 'Dnevnika orodij ni bilo mogoče prebrati: ' . $e->getMessage();
@@ -140,10 +145,6 @@ if (!$opozorila) {
     exit(0);
 }
 
-$prejemnik = defined('ALERT_EMAIL') && ALERT_EMAIL !== ''
-    ? ALERT_EMAIL
-    : (defined('INQUIRY_EMAIL_TO') ? trim((string) INQUIRY_EMAIL_TO) : '');
-
 $telo = "Pregled asistenta " . date('d.m.Y H:i') . "\n\n"
     . implode("\n\n", $opozorila)
     . "\n\n---\nTo sporocilo poslje cron/opozorila.php. Ce ga ne potrebujes vec,\n"
@@ -151,36 +152,11 @@ $telo = "Pregled asistenta " . date('d.m.Y H:i') . "\n\n"
 
 echo $telo;
 
-if ($prejemnik === '') {
-    echo "\nALERT_EMAIL ni nastavljen, zato sporocilo ni bilo poslano.\n";
-    exit(1);
-}
-
-$mailer = new Mailer([
-    'host'   => defined('SMTP_HOST')   ? SMTP_HOST   : '',
-    'port'   => defined('SMTP_PORT')   ? SMTP_PORT   : 465,
-    'secure' => defined('SMTP_SECURE') ? SMTP_SECURE : 'ssl',
-    'user'   => defined('SMTP_USER')   ? SMTP_USER   : '',
-    'pass'   => defined('SMTP_PASS')   ? SMTP_PASS   : '',
-]);
-
-if (!$mailer->isConfigured()) {
-    echo "\nSMTP ni nastavljen, zato sporocilo ni bilo poslano.\n";
-    exit(1);
-}
-
-try {
-    $mailer->send(
-        $prejemnik,
-        'Asistent — ' . count($opozorila) . ' opozoril',
-        $telo,
-        (string) SMTP_USER,
-        defined('BUSINESS_NAME') ? BUSINESS_NAME : ''
-    );
-    echo "\nPoslano na " . $prejemnik . "\n";
-} catch (Throwable $e) {
+$napaka = Opozorilo::poslji('Asistent — ' . count($opozorila) . ' opozoril', $telo);
+if ($napaka !== null) {
     // Cron nima komu javiti, da javljanje ne dela. Ostane dnevnik streznika.
-    error_log('cron/opozorila: posiljanje ni uspelo: ' . $e->getMessage());
-    echo "\nPosiljanje ni uspelo: " . $e->getMessage() . "\n";
+    error_log('cron/opozorila: posiljanje ni uspelo: ' . $napaka);
+    echo "\nPosiljanje ni uspelo: " . $napaka . "\n";
     exit(1);
 }
+echo "\nPoslano.\n";

@@ -314,7 +314,7 @@ define('CALL_RECORDING_NOTICE', 'Klic se snema zaradi kakovosti storitve.');
 define('INQUIRY_EMAIL_TO',   {$q($v['inquiry_to'] ?? '')});
 define('INQUIRY_EMAIL_FROM', {$q($v['smtp_user'] ?? '')});
 
-// Opozorila iz cron/opozorila.php. Prazno = INQUIRY_EMAIL_TO.
+// Opozorila o okvarah med klici in iz cron/opozorila.php. Prazno = INQUIRY_EMAIL_TO.
 define('ALERT_EMAIL', '');
 define('INQUIRY_ALERT_DAYS', 2);
 
