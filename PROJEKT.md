@@ -198,6 +198,7 @@ stranko se spremenijo tri vrstice.
 - `tools/core/Opozorilo.php` — pošta skrbniku; rabita jo dnevni pregled in vratar klicev
 - `voice-agent/agent.py` — telefonski agent (LiveKit Agents, Python)
 - `voice-agent/Dockerfile` — slika za LiveKit Cloud; `download-files` teče ob gradnji, da se Silero ne prenaša ob vsakem hladnem zagonu
+- `voice-agent/constraints.txt` — natančne različice vseh knjižnic. Vključi jih `requirements.txt`, zato slika dobi iste, s katerimi tečejo preizkusi
 - `voice-agent/livekit.toml` — veže mapo na oblačnega agenta. **Ni v gitu** (vezan na računalnik, razkriva gostiteljsko ime projekta). Ustvari ga `lk agent config --id CA_PiXjcGNWErxB`
 - `voice-agent/eposta.py` — branje in črkovanje e-poštnih naslovov po telefonu
 - `voice-agent/scenarios.yaml` — 17 preizkusnih pogovorov za `lk agent simulate`
@@ -205,7 +206,7 @@ stranko se spremenijo tri vrstice.
 - `voice-agent/scenarios-napadi.yaml` — 16 napadalnih scenarijev (razdelek 6)
 - `voice-agent/test_eposta.py`, `voice-agent/test_varovalke.py` — enotski testi agenta
 - `voice-agent/test_izpad.py` — izpad strežnika, glasu ali modela med klicem, z lažnimi ponudniki
-- `voice-agent/test_predloga.py` — `.env.example` pozna vse, kar bere koda, z vrednostmi delujočih številk
+- `voice-agent/test_predloga.py` — `.env.example` pozna vse, kar bere koda, z vrednostmi delujočih številk; `constraints.txt` zaklene vse knjižnice
 - `voice-agent/.env.v2`, `voice-agent/livekit-v2.toml` — nastavitve druge številke (razdelek 7)
 - `sql/schema.sql` — samo struktura, brez podatkov; `ai-storitve.sql`,
   `storitve-znanje.sql`, `nero.sql`, `delovni-cas-24-7.sql` so vsebina za uvoz;

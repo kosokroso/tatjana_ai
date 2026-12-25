@@ -34,7 +34,7 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /app
 
 # Copy just the dependency files first, for more efficient layer caching
-COPY requirements.txt ./
+COPY requirements.txt constraints.txt ./
 
 # Create a virtual environment and install Python dependencies
 # The venv keeps dependencies in /app so they can be copied to the production stage

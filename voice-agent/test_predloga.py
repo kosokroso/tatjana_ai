@@ -11,6 +11,7 @@ ne odpre nobene prave datoteke .env.
 
 import ast
 import re
+from importlib import metadata
 from pathlib import Path
 
 MAPA = Path(__file__).parent
@@ -45,6 +46,48 @@ def privzeti_modeli() -> dict[str, str]:
         for datoteka in datoteke
         for ime, model in re.findall(vzorec, (MAPA / datoteka).read_text(encoding="utf-8"), re.M)
     }
+
+
+def preveri_zaklep() -> None:
+    """Slika v oblaku dobi natanko tiste knjižnice, s katerimi tečejo ti preizkusi."""
+    zahteve = [v for v in (MAPA / "requirements.txt").read_text(encoding="utf-8").splitlines() if v and v[0] != "#"]
+    assert "-c constraints.txt" in zahteve, zahteve
+    slika = (MAPA / "Dockerfile").read_text(encoding="utf-8")
+    assert re.search(r"^COPY requirements\.txt constraints\.txt \./$", slika, re.M), "slika ne dobi constraints.txt"
+    zaklep = {}
+    for vrstica in (MAPA / "constraints.txt").read_text(encoding="utf-8").splitlines():
+        if vrstica and vrstica[0] != "#":
+            ime, _, razlicica = vrstica.partition("==")
+            assert razlicica, vrstica
+            zaklep[enotno(ime)] = razlicica
+
+    try:
+        from packaging.requirements import Requirement
+    except ImportError:
+        print("drevo knjižnic ni preverjeno: poženi v okolju z requirements.txt")
+        return
+    # Celo drevo za sliko: nova knjižnica lahko s seboj potegne še take, ki niso zaklenjene.
+    linux = {"sys_platform": "linux", "platform_system": "Linux", "os_name": "posix", "platform_machine": "x86_64"}
+    vrsta = [Requirement(v) for v in zahteve if v[0] != "-"]
+    videno = set()
+    while vrsta:
+        zahteva = vrsta.pop()
+        ime = enotno(zahteva.name)
+        if (ime, *sorted(zahteva.extras)) in videno:
+            continue
+        videno.add((ime, *sorted(zahteva.extras)))
+        assert ime in zaklep, f"ni v constraints.txt: {zahteva}"
+        namescena = metadata.version(zahteva.name)
+        assert namescena == zaklep[ime], f"{ime}: preizkus teče z {namescena}, slika dobi {zaklep[ime]}"
+        for naprej in map(Requirement, metadata.requires(zahteva.name) or []):
+            if not naprej.marker or any(naprej.marker.evaluate({**linux, "extra": e}) for e in zahteva.extras | {""}):
+                vrsta.append(naprej)
+    odvec = set(zaklep) - {ime for ime, *_ in videno}
+    assert not odvec, f"tega nihče več ne rabi: {sorted(odvec)}"
+
+
+def enotno(ime: str) -> str:
+    return re.sub(r"[-_.]+", "-", ime).lower()
 
 
 def spremenljivke_v_kodi() -> set[str]:
@@ -101,4 +144,5 @@ if __name__ == "__main__":
     assert len(modeli) >= 8, modeli  # iskanje samo deluje
     ugasnejo = {kje: model for kje, model in modeli.items() if model in UGASNEJO}
     assert not ugasnejo, f"model ugasne: {ugasnejo}"
+    preveri_zaklep()
     print("vse v redu")
