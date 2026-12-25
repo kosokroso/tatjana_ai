@@ -246,7 +246,7 @@ $naslov = defined('BUSINESS_NAME') ? BUSINESS_NAME : 'Asistent';
         <tr>
           <td class="nowrap"><strong><?= (int) $v['id'] ?></strong></td>
           <td class="nowrap"><?= h(date('j. n. Y H:i', strtotime((string) $v['created_at']))) ?></td>
-          <td><?= h($v['name']) ?><br><span style="color:var(--muted);font-size:12px"><?= h($v['source']) ?></span></td>
+          <td><?= h($v['name']) ?><br><span style="color:var(--muted);font-size:12px"><?= h($v['source'] === 'voice' ? 'telefon' : $v['source']) ?></span></td>
           <td class="nowrap">
             <a href="tel:<?= h(preg_replace('/\s+/', '', (string) $v['phone'])) ?>"><?= h($v['phone']) ?></a><br>
             <a href="mailto:<?= h($v['email']) ?>"><?= h($v['email']) ?></a>
@@ -290,7 +290,7 @@ $naslov = defined('BUSINESS_NAME') ? BUSINESS_NAME : 'Asistent';
   </div>
   <?php endif; ?>
 
-  <footer>Povpraševanja zbira asistent na spletni strani in po telefonu.</footer>
+  <footer>Povpraševanja zbira asistent po telefonu. Do 25. 12. 2026 so bila tudi telefonska zapisana kot »chat«.</footer>
 
 <?php endif; ?>
 </div>

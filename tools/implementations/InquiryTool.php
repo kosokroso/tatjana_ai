@@ -96,7 +96,7 @@ final class InquiryTool extends Tool
             'product'  => $product,
             'quantity' => $quantity,
             'note'     => $note,
-            'source'   => 'chat',
+            'source'   => 'voice', // klepeta od 17. 10. 2026 ni več, orodje kliče samo telefonski agent
         ];
 
         // Ključ, ki ga agent ob ponovnem poskusu pošlje enakega. Star agent ga nima.
@@ -144,7 +144,7 @@ final class InquiryTool extends Tool
         $lines = [
             $popravek
                 ? 'Povpraševanje je bilo v istem klicu oddano še enkrat. Velja to sporočilo, ne prejšnje z isto številko.'
-                : 'Novo povpraševanje prek spletnega asistenta.',
+                : 'Novo povpraševanje po telefonu.',
             '',
             'Številka:  ' . $id,
             'Ime:       ' . $inquiry['name'],

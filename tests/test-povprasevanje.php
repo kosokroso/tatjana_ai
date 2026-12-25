@@ -36,6 +36,8 @@ $id   = $prvo['json']['data']['id'];
 $sporocila = prejetaPosta($posta, 1);
 preveri('pošta pride po odgovoru', count($sporocila), 1);
 preveri('v zadevi je številka', $sporocila[0][0], "Novo povpraševanje #$id");
+preveri('podjetje ve, da je prišlo po telefonu', strtok($sporocila[0][1], "\n"), 'Novo povpraševanje po telefonu.');
+preveri('v bazi je zapisano kot telefonsko', $n->pdo->query("SELECT source FROM ai_inquiries WHERE id = $id")->fetchColumn(), 'voice');
 
 echo "Ponovljena oddaja\n";
 $ponovno = $oddaj($naslov, $stranka + ['request_key' => 'klic-1']);
