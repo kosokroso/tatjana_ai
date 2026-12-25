@@ -42,4 +42,13 @@ preveri(
     'Da, sem digitalna asistentka, ne človek. Povejte, kaj potrebujete, ali pa vas pokliče sodelavec.'
 );
 
+// Primer pokrije eno vprašanje. Pravili morata veljati tudi za "Govorim s človekom?", zato
+// prepoved govora o sebi in o umetni inteligenci ne sme biti brez izjeme.
+$pravilo = static function (string $zacetek) use ($odgovor): string {
+    preg_match('/^- (?:\*\*)?' . preg_quote($zacetek, '/') . '.*$/mu', $odgovor['system_prompt'], $m);
+    return $m[0] ?? '';
+};
+preveri('pravilo o sebi ima izjemo', str_contains($pravilo('O sebi ne govori'), 'iskren odgovor: da si digitalna asistentka, ne človek'), true);
+preveri('pravilo o tehnologiji ima izjemo', str_contains($pravilo('Ne govoriš o tehnologiji'), 'nikoli ne reci, da si človek'), true);
+
 echo "\nvse v redu\n";
