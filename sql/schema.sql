@@ -11,20 +11,12 @@
 -- Predpona ai_ locuje tabele asistenta od WordPressovih, kadar si delita bazo.
 -- Ce v config.php spremenis DB_PREFIX, preimenuj tudi tabele tukaj.
 --
--- POZOR: skripta tabele najprej POBRISE. Ce so v bazi ze prava
--- povprasevanja strank, jih prej izvozi.
+-- Obstojecih tabel skripta ne brise in ne spreminja: ce tabela ze obstaja, se
+-- ustavi z napako. Ukaza DROP sem ne vracaj. Druga namestitev v isti bazi bi z
+-- njim izbrisala povprasevanja prve.
 -- ============================================================
 
 SET NAMES utf8mb4;
-SET FOREIGN_KEY_CHECKS = 0;
-
-DROP TABLE IF EXISTS ai_orders;
-DROP TABLE IF EXISTS ai_products;
-DROP TABLE IF EXISTS ai_customers;
-DROP TABLE IF EXISTS ai_business_hours;
-DROP TABLE IF EXISTS ai_inquiries;
-
-SET FOREIGN_KEY_CHECKS = 1;
 
 -- ------------------------------------------------------------
 -- ai_products — katalog storitev oziroma izdelkov
@@ -83,8 +75,9 @@ CREATE TABLE ai_orders (
   PRIMARY KEY (id),
   KEY idx_orders_customer (customer_id),
   KEY idx_orders_status (status),
-  CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) REFERENCES ai_customers(id),
-  CONSTRAINT fk_orders_product  FOREIGN KEY (product_id)  REFERENCES ai_products(id)
+  -- Brez imen: ta so skupna celi bazi, zato bi druga namestitev padla na njih.
+  FOREIGN KEY (customer_id) REFERENCES ai_customers(id),
+  FOREIGN KEY (product_id)  REFERENCES ai_products(id)
 ) ENGINE=InnoDB AUTO_INCREMENT=10001 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------

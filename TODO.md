@@ -17,6 +17,8 @@ Zadnja posodobitev: 25. 12. 2026
       - [x] Počasna pošta ne zadrži več odgovora, ponovljena oddaja vrne isto številko
       - [x] Dolga opomba povpraševanja ne zavrne več
       - [x] Telefonsko povpraševanje ni več zapisano kot klepet (stari zapisi ostanejo)
+      - [x] Druga namestitev v isti bazi ne izbriše povpraševanj prve in z drugo
+            predpono uspe
       - [ ] Poženi `sql/povprasevanja-nadgradnja.sql` (kopija in vrnitev sta opisani v
             datoteki). Brez njega ponovljena oddaja še vedno naredi drug zapis,
             opomba pa je v bazi odrezana pri 500 znakih.

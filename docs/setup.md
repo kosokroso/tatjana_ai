@@ -38,6 +38,9 @@ ponudi v brisanje, in obnovitev starejše varnostne kopije.
 da uhajanje `config.php` ne izda poverilnic strani. Ceno plačaš z enim dodatnim
 vnosom v cPanelu.
 
+*Več podjetij v isti bazi*: vsako potrebuje svojo predpono, npr. `ai_` in `mizar_`. Če
+tabele s to predpono že obstajajo, se čarovnik ustavi in ne spremeni ničesar.
+
 V obeh primerih je **redna varnostna kopija edina prava zaščita**. V bazi, kjer
 ima drug uporabnik vse pravice, tabel ni mogoče narediti neizbrisljivih. Cron:
 

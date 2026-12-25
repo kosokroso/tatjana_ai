@@ -212,8 +212,8 @@ stranko se spremenijo tri vrstice.
   in vrnitev nazaj
 - `data/business-info.json` — roki in pogoji plačila
 - `tests/test-tools.sh` — 27 testov orodij prek HTTP; `tests/test-krisp.php` — števec Krispa
-- `tests/test-povprasevanje.php` — oddaja povpraševanja nad začasno lokalno MariaDB;
-  zagon je opisan v `tests/pomoc-baza.php`
+- `tests/test-povprasevanje.php` (oddaja povpraševanja) in `tests/test-namestitev.php`
+  (čarovnik) nad začasno lokalno MariaDB; zagon je opisan v `tests/pomoc-baza.php`
 - `docs/setup.md`, `docs/telefon.md`, `docs/tools-api.md`
 
 ---
@@ -974,6 +974,12 @@ in Azure. Prav zato obstajajo meje iz razdelka 6 — brez njih je strop kartica.
 **Cene se izpisujejo s številko, nikoli z besedami.** `gpt-4o-mini` je pri
 pretvorbi 78 € povedal kot "osemdeset evrov" — napačno ceno stranki. Za glas
 pretvorbo opravi TTS.
+
+**Shema tabel nikoli ne briše.** Do 25. 12. 2026 se je `sql/schema.sql` začela z
+`DROP TABLE`, zato je druga namestitev v isti bazi izbrisala povpraševanja prve,
+še preden je sama padla. Zdaj se čarovnik ustavi, če katera od tabel že obstaja.
+Tuji ključi so brez imen, ker so ta skupna celi bazi in namestitev z drugo
+predpono sicer pade. Preizkus: `tests/test-namestitev.php`.
 
 **Prazna cena je `NULL`, ne 0.** Prazen niz bi se ob pretvorbi v število
 spremenil v ničlo in asistent bi povedal, da je storitev zastonj.

@@ -152,7 +152,12 @@ function poveziBazo(array $v): PDO
     }
 }
 
-/** Zažene sql/schema.sql in vrne število ustvarjenih tabel. */
+/**
+ * Zažene sql/schema.sql in vrne število ustvarjenih tabel.
+ *
+ * Če je v bazi že katera od tabel, ne ustvari nobene: pripada drugi namestitvi in
+ * dve podjetji bi pisali v iste tabele.
+ */
 function ustvariTabele(PDO $pdo, string $prefix): int
 {
     $sql = @file_get_contents(SHEMA_POT);
@@ -175,6 +180,21 @@ function ustvariTabele(PDO $pdo, string $prefix): int
     // znotraj nizov, zato preprost razrez zadošča.
     $sql = preg_replace('/^--.*$/m', '', (string) $sql);
     $stavki = array_filter(array_map('trim', explode(';', (string) $sql)));
+
+    preg_match_all('/^CREATE TABLE (\w+)/m', (string) $sql, $zadetki);
+    // Neodvisno od velikosti črk: strežniki na Windows in macOS imena shranijo z malimi.
+    $obstojece = array_uintersect(
+        $zadetki[1],
+        $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN),
+        'strcasecmp'
+    );
+    if ($obstojece) {
+        throw new RuntimeException(
+            'V bazi že obstajajo tabele: ' . implode(', ', $obstojece) . '. Nič ni bilo spremenjeno. '
+            . 'Za drugo podjetje vpiši drugo predpono tabel ali izberi drugo bazo. Če gre za isto podjetje, '
+            . 'povrni njegov config.php iz varnostne kopije.'
+        );
+    }
 
     $tabel = 0;
     foreach ($stavki as $stavek) {
