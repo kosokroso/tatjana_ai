@@ -142,17 +142,12 @@ define('LLM_NAPOR', 'none');
 // gpt-transcribe je novejsi, cenejsi in edini (poleg gpt-live-transcribe), ki
 // sprejme seznam keywords. Pri starejsem modelu seznam tiho izpade.
 define('STT_MODEL', 'gpt-transcribe');
-define('TTS_MODEL', 'gpt-4o-mini-tts');
-define('TTS_VOICE', 'shimmer');        // alloy, echo, fable, onyx, nova, shimmer, coral
 define('SPEECH_LANGUAGE', 'sl');
 
-// Ponudnik sinteze govora: 'azure' ali 'openai'.
-// Azure ima prava slovenska glasova (sl-SI-PetraNeural, sl-SI-RokNeural), zato
-// pravilno prebere stevila in cene, prek SSML pa telefonsko stevilko po stevkah.
-// OpenAI je vecjezicni model, ki slovenscino bere s tujim naglasom.
-// 'azure' da prava slovenska glasova; 'openai' bere slovenscino s tujim
-// naglasom. Telefon uporablja Azure, zato mora tudi stran - drugace isti
-// asistent na dveh mestih govori z dvema glasovoma.
+// Ponudnik sinteze govora. Azure ima prava slovenska glasova (sl-SI-PetraNeural,
+// sl-SI-RokNeural), zato pravilno prebere stevila in cene, prek SSML pa telefonsko
+// stevilko po stevkah. Glas OpenAI 6. 1. 2027 ugasne. Telefon uporablja Azure, zato
+// mora tudi stran - drugace isti asistent na dveh mestih govori z dvema glasovoma.
 define('TTS_PROVIDER', 'azure');
 
 define('AZURE_SPEECH_KEY',    '');

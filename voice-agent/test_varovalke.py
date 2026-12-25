@@ -417,6 +417,22 @@ def preveri_izbiro_filtra() -> None:
     os.environ.pop("KRISP_MEJA_MIN", None)
 
 
+def preveri_glas_brez_kljuca() -> None:
+    """Brez ključa za glas se klic konča z razlogom v dnevniku, ne v tišini.
+
+    Do 25. 12. 2026 je govoril glas OpenAI. Ta 6. 1. 2027 ugasne brez zamenjave.
+    """
+    prej = {i: os.environ.pop(i, None) for i in ("TTS_PONUDNIK", "ELEVEN_API_KEY", "AZURE_SPEECH_KEY")}
+    try:
+        agent.izberi_glas()
+    except RuntimeError as e:
+        assert "AZURE_SPEECH_KEY" in str(e), e
+    else:
+        raise AssertionError("glas brez ključa")
+    finally:
+        os.environ.update({i: v for i, v in prej.items() if v is not None})
+
+
 def preveri_nepotrjeno_eposto() -> None:
     # Obrati iz klica RM_bp3hDovVKhfp (21. 10. 2026), kjer "Stina" ni mogla oddati.
     for besedilo in (
@@ -597,6 +613,7 @@ def preveri_premor_po_masilu() -> None:
 if __name__ == "__main__":
     preveri_premor_po_masilu()
     preveri_izbiro_filtra()
+    preveri_glas_brez_kljuca()
     preveri_prosnjo_za_podatek()
     preveri_nepotrjeno_eposto()
     preveri_pritrditve()

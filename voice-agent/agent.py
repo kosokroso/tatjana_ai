@@ -1682,7 +1682,7 @@ def izberi_glas():
 
     Rezervo ima samo ElevenLabs: ko je zmanjkalo kreditov ali je povezava padla,
     je asistentka utihnila, linija pa je ostala odprta. Ključ Azure ima agent že
-    zaradi prepisa. OpenAI ni rezerva, ker slovenščino bere s tujim naglasom.
+    zaradi prepisa.
     """
     glas = glavni_glas()
     if os.getenv("TTS_PONUDNIK") != "elevenlabs" or not os.getenv("ELEVEN_API_KEY"):
@@ -1708,12 +1708,9 @@ def azure_glas() -> tts.TTS:
 
 
 def glavni_glas() -> tts.TTS:
-    """Azure, kadar je ključ nastavljen; sicer OpenAI.
+    """ElevenLabs, kadar je izbran in ima ključ, sicer Azure.
 
-    Azure ima prava slovenska glasova in pravilno prebere števila, zato je za
-    produkcijo edina smiselna izbira. OpenAI je tu zato, da se da sklad
-    preizkusiti takoj, brez čakanja na še en račun — slovenščino bere s tujim
-    naglasom in telefonskih številk ne izgovori pravilno.
+    Azure ima prava slovenska glasova in pravilno prebere števila.
     """
     # ElevenLabs je stikalo za preizkus, ne privzetek.
     #
@@ -1757,18 +1754,11 @@ def glavni_glas() -> tts.TTS:
             )
         log.warning("TTS_PONUDNIK=elevenlabs, a ELEVEN_API_KEY ni nastavljen — uporabljam Azure")
 
-    if os.getenv("AZURE_SPEECH_KEY"):
-        return azure_glas()
-
-    log.warning("AZURE_SPEECH_KEY ni nastavljen — uporabljam OpenAI glas (slabsa slovenscina)")
-    return openai.TTS(
-        model=os.getenv("TTS_MODEL", "gpt-4o-mini-tts"),
-        voice=os.getenv("TTS_VOICE", "shimmer"),
-        instructions=(
-            "Govori v slovenščini, naravno in prijazno, z zmernim tempom. "
-            "Telefonske številke beri po števkah."
-        ),
-    )
+    # Tu je bil glas OpenAI. Ugasne 6. 1. 2027 in zamenjave za sintezo nima, zato bi
+    # klic brez ključa Azure tekel v tišini. Izjema ga konča in v dnevnik zapiše razlog.
+    if not os.getenv("AZURE_SPEECH_KEY"):
+        raise RuntimeError("Glasu ni: nastavi AZURE_SPEECH_KEY ali TTS_PONUDNIK=elevenlabs in ELEVEN_API_KEY.")
+    return azure_glas()
 
 
 # Ponovni poskus je krajši od prvega: klicatelj medtem čaka v tišini.

@@ -12,6 +12,9 @@ Zadnja posodobitev: 25. 12. 2026
 
 ## Zdaj — nepotrjeno ali odprto
 
+- [ ] **Popravki 25. 12. 2026, nadzor, zasebnost in modeli.** Na strežniku; agenta
+      čakata na `lk agent deploy`.
+      - [x] Nova namestitev ne začne z modeli, ki jih OpenAI ugasne januarja 2027
 - [ ] **Popravki 25. 12. 2026, povpraševanja, iskanje in preveza.** Na strežniku;
       agenta čakata na `lk agent deploy`.
       - [x] Počasna pošta ne zadrži več odgovora, ponovljena oddaja vrne isto številko

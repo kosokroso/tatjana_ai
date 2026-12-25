@@ -12,7 +12,8 @@ baza v cPanelu in vnos storitev.
   8.0, MariaDB 10.3) nimajo več popravkov; datume podpore preveri pri
   ponudniku baze.
 - Poštni predal na domeni (za obvestila o povpraševanjih)
-- OpenAI ključ, po želji Azure ključ za slovenski glas
+- OpenAI ključ in Azure ključ za slovenski glas (obvezen, razen če govori ElevenLabs;
+  glas OpenAI 6. 1. 2027 ugasne)
 
 Manjkajoče razširitve vklopiš v cPanelu pod *Select PHP Version → Extensions*.
 Čarovnik jih preveri sam in ne dovoli nadaljevati, dokler kaj manjka.

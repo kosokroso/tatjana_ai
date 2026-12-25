@@ -23,6 +23,30 @@ BEREJO_KNJIZNICE = {
 }
 
 
+# OpenAI jih ugasne: glas 6. 1. 2027, modele 14. 1. 2027, prepis 26. 2. 2027.
+# Vir: https://developers.openai.com/api/docs/deprecations, prebrano 25. 12. 2026.
+UGASNEJO = {
+    "tts-1", "tts-1-hd", "gpt-4o-mini-tts",
+    "gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4.1-mini",
+    "whisper-1", "gpt-4o-transcribe", "gpt-4o-mini-transcribe",
+}
+
+
+def privzeti_modeli() -> dict[str, str]:
+    """Modeli, s katerimi začne nova namestitev: privzetki v kodi in predlogah."""
+    vzorci = (
+        (("agent.py", "restavracija.py"), r'getenv\("(\w*MODEL)", "([^"]+)"\)'),
+        ((".env.example", "miza.env.example"), r"^(\w*MODEL)=(\S+)"),
+        (("../config.example.php", "../setup.php"), r"^define\('(\w*MODEL)', *'([^']+)'\)"),
+    )
+    return {
+        f"{datoteka}: {ime}": model
+        for datoteke, vzorec in vzorci
+        for datoteka in datoteke
+        for ime, model in re.findall(vzorec, (MAPA / datoteka).read_text(encoding="utf-8"), re.M)
+    }
+
+
 def spremenljivke_v_kodi() -> set[str]:
     najdene = set()
     for ime in KODA:
@@ -72,4 +96,9 @@ if __name__ == "__main__":
     # Vrednosti, ki so v rabi na delujočih številkah (PROJEKT.md, "Stikala za glas").
     for ime, vrednost in (("VAD_TISINA", "0.4"), ("CRKE_MALE", "1"), ("ODSTRANI_SUM", "1"), ("OGREJ_PROMPT", "1")):
         assert vklopljene.get(ime) == vrednost, (ime, vklopljene.get(ime))
+
+    modeli = privzeti_modeli()
+    assert len(modeli) >= 8, modeli  # iskanje samo deluje
+    ugasnejo = {kje: model for kje, model in modeli.items() if model in UGASNEJO}
+    assert not ugasnejo, f"model ugasne: {ugasnejo}"
     print("vse v redu")

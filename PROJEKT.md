@@ -293,8 +293,9 @@ sejo, sobe pa ne. Zato:
   nastavljen `AZURE_SPEECH_KEY`. Po dveh neuspelih poskusih glas za ta klic
   prevzame rezerva, glavni pa se v ozadju preverja in se vrne, ko spet dela.
   Ena prekinjena povezava glasu ne zamenja.
-- **Številka, ki že govori z Azure, rezerve nima.** OpenAI slovenščino bere s
-  tujim naglasom, `gpt-4o-mini-tts` pa 6. 1. 2027 ugasne. Klic se konča.
+- **Številka, ki že govori z Azure, rezerve nima.** Klic se konča. Glas OpenAI
+  (`gpt-4o-mini-tts`) 6. 1. 2027 ugasne brez zamenjave za sintezo, zato ga v kodi ni
+  več. Brez ključa Azure ali ElevenLabs se klic konča takoj, z razlogom v dnevniku.
 
 Najdaljša tišina v preizkusu z lažnimi ponudniki: model ali Azure brez odziva
 dobrih 20 s, ElevenLabs brez odziva dobrih 10 s do prevzema rezerve. Povezava, ki

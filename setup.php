@@ -262,17 +262,15 @@ define('REQUIRE_HTTPS', true);
 
 // ---------------------------------------------------------------- OpenAI
 define('OPENAI_API_KEY', {$q($v['openai_key'] ?? '')});
-define('OPENAI_MODEL', 'gpt-4o-mini');
+define('OPENAI_MODEL', 'gpt-5.6-sol');
 define('OPENAI_TIMEOUT_SECONDS', 20);
 
-define('STT_MODEL', 'gpt-4o-transcribe');
-define('TTS_MODEL', 'gpt-4o-mini-tts');
-define('TTS_VOICE', 'shimmer');
+define('STT_MODEL', 'gpt-transcribe');
 define('SPEECH_LANGUAGE', 'sl');
 
-// 'azure' ima prava slovenska glasova in pravilno prebere stevila.
-// 'openai' slovenscino bere s tujim naglasom.
-define('TTS_PROVIDER', {$q(($v['azure_key'] ?? '') !== '' ? 'azure' : 'openai')});
+// Azure ima prava slovenska glasova in pravilno prebere stevila. Glas OpenAI
+// 6. 1. 2027 ugasne.
+define('TTS_PROVIDER', 'azure');
 define('AZURE_SPEECH_KEY', {$q($v['azure_key'] ?? '')});
 define('AZURE_SPEECH_REGION', {$q($v['azure_region'] ?: 'italynorth')});
 define('AZURE_TTS_VOICE', 'sl-SI-PetraNeural');
