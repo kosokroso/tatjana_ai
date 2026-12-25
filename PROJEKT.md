@@ -366,14 +366,20 @@ Kodo poganjata dve različni mesti in `git push` ne zažene nobenega:
 |---|---|---|
 | `ai/`, `tools/`, `admin/`, prompt | cPanel | Update from Remote → Deploy HEAD Commit |
 | `voice-agent/agent.py` | LiveKit Cloud | `lk agent deploy` |
-| `voice-agent/.env` | LiveKit Cloud | `lk agent update-secrets --secrets-file .env --overwrite` |
+| nastavitev agenta | LiveKit Cloud | `lk agent update-secrets --secrets IME=vrednost`, po eno |
 
 **Najprej cPanel, nato agent.** Agent ob zagonu prenese prompt in kliče
 `call-guard.php`; v obratnem vrstnem redu prvi klic zadene 404.
 
-Sprememba `.env` ne potrebuje `deploy` — agent se po `update-secrets` sam zažene
+Sprememba nastavitve ne potrebuje `deploy` — agent se po `update-secrets` sam zažene
 znova. Sprememba `agent.py` potrebuje `deploy`, ker v oblaku teče posnetek kode
 izpred zadnjega deploya, ne tvoja mapa.
+
+**Lokalnih `.env` in `.env.v2` ne pošiljaj v oblak.** Skrivnostim v oblaku nista
+enaka: nekatere nastavitve so samo tam, ključi pa so lokalno lahko stari.
+`--secrets-file` bi dobre vrednosti prepisal, `--overwrite` manjkajoče izbrisal, in
+številka bi lahko obmolknila. `lk agent deploy` brez `--secrets-file` skrivnosti ne
+spremeni (preverjeno v izvorni kodi `lk` 2.19.3).
 
 ### Tatjana V2 — druga številka za predstavitev (21. 10. 2026)
 
@@ -396,8 +402,11 @@ promptov. Ista koda, dvoje nastavitev.
 Deploy V2 (iz mape `voice-agent`):
 
 ```powershell
-lk --project maja agent deploy --config livekit-v2.toml --secrets-file .env.v2 .
+lk --project maja agent deploy --id CA_hTBKtHimCXjZ .
 ```
+
+Tatjana je isti ukaz s `--project tatjana` in `--id CA_PiXjcGNWErxB`. Kateri commit je
+v oblaku, pokaže `agent versions` namesto `agent deploy`.
 
 **Majin agent je prepisan.** Številka 7774102 je bila Maja za Kurivo Gorica.
 Projekt LiveKit `maja` na brezplačnem paketu dovoli enega agenta (`maximum number
@@ -427,8 +436,7 @@ sprememba na isti poti brez koristi.
 **Preklop glasu na ElevenLabs** (po plačilu paketa), iz mape `voice-agent`:
 
 ```powershell
-# v .env.v2 nastavi TTS_PONUDNIK=elevenlabs, nato:
-lk --project maja agent update-secrets --config livekit-v2.toml --secrets-file .env.v2 --overwrite
+lk --project maja agent update-secrets --id CA_hTBKtHimCXjZ --secrets TTS_PONUDNIK=elevenlabs
 ```
 
 Vrnitev na Azure je `TTS_PONUDNIK=azure` in isti ukaz. Brez deploya.

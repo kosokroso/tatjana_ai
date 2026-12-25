@@ -485,8 +485,8 @@ in takrat še teče, le počasneje in dražje.
 sprememb glasovne poti poslabšalo klic in ugotoviti se ni dalo, katera je kriva.
 Celotna pot je bila vrnjena na `b777fc8` in znova grajena po eni.
 
-Postopek: odkomentiraj eno vrstico v `voice-agent/.env`, poženi
-`lk agent update-secrets --secrets-file .env --overwrite`, opravi nekaj klicev,
+Postopek: eno stikalo vpiši v oblak z `lk agent update-secrets --secrets IME=vrednost`
+(brez `--overwrite`, razlog je v PROJEKT.md, razdelek 7), opravi nekaj klicev,
 primerjaj `E2E median` na nadzorni plošči LiveKit.
 
 | Stikalo | Stanje | Cilja na |

@@ -181,7 +181,7 @@ ne pride.
 |---|---|---|
 | `ai/`, `tools/`, `admin/`, prompt | cPanel | Git Version Control → **Update from Remote**, nato **Deploy HEAD Commit** |
 | `voice-agent/agent.py` | LiveKit Cloud | `lk agent deploy` |
-| `voice-agent/.env` | LiveKit Cloud | `lk agent update-secrets --secrets-file .env --overwrite` |
+| nastavitev agenta | LiveKit Cloud | `lk agent update-secrets --secrets IME=vrednost`, po eno |
 
 Najprej cPanel, nato agent — agent ob zagonu prenese prompt in kliče
 `call-guard.php`. Sam Deploy brez Update naloži staro kodo; to naju je zavedlo
