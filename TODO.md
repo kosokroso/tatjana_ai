@@ -6,14 +6,19 @@ nadgradnja vredna dela, je v **[PROJEKT.md](PROJEKT.md)**.
 Delitev je namerna: tu kljukice, tam razlogi. Nobena točka ni na obeh mestih,
 ker se dva seznama opravil razideta in nobenemu ne zaupaš več.
 
-Zadnja posodobitev: 19. 11. 2026
+Zadnja posodobitev: 25. 12. 2026
 
 ---
 
 ## Zdaj — nepotrjeno ali odprto
 
-- [ ] **Popravki 24. 12. 2026, veja `popravki-audit`, še neobjavljeni.**
-      Preizkus: `cd voice-agent; python test_izpad.py`.
+- [ ] **Popravki 25. 12. 2026, povpraševanja, iskanje in preveza.** Na strežniku;
+      agenta čakata na `lk agent deploy`.
+      - [x] Počasna pošta ne zadrži več odgovora, ponovljena oddaja vrne isto številko
+      - [ ] Poženi `sql/povprasevanja-ponovitev.sql` (kopija in vrnitev sta opisani v
+            datoteki). Brez njega ponovljena oddaja še vedno naredi drug zapis.
+- [ ] **Popravki 24. 12. 2026.** Na strežniku od 25. 12.; agenta čakata na
+      `lk agent deploy`. Preizkus: `cd voice-agent; python test_izpad.py`.
       - [x] Brez nastavitev s strežnika se Tatjana opraviči in odloži
       - [x] Odpoved glasu ali modela med klicem ni več tišina; ElevenLabs ima
             rezervo v Azure (tudi pri restavracijskem agentu)

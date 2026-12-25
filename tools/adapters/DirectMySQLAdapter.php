@@ -269,27 +269,71 @@ final class DirectMySQLAdapter implements AdapterInterface
         return $hours;
     }
 
-    public function createInquiry(array $inquiry): int
+    public function createInquiry(array $inquiry): array
     {
-        try {
-            $stmt = $this->pdo()->prepare(
-                'INSERT INTO ' . $this->table('inquiries') . ' (name, phone, email, product, quantity, note, source, status, created_at)
-                 VALUES (:name, :phone, :email, :product, :quantity, :note, :source, \'new\', NOW())'
-            );
-            $stmt->execute([
-                ':name'     => $inquiry['name'],
-                ':phone'    => $inquiry['phone'],
-                ':email'    => $inquiry['email']    ?? null,
-                ':product'  => $inquiry['product']  ?? null,
-                ':quantity' => $inquiry['quantity'] ?? null,
-                ':note'     => $inquiry['note']     ?? null,
-                ':source'   => $inquiry['source']   ?? 'chat',
-            ]);
+        $vrednosti = [
+            ':name'     => $inquiry['name'],
+            ':phone'    => $inquiry['phone'],
+            ':email'    => $inquiry['email']    ?? null,
+            ':product'  => $inquiry['product']  ?? null,
+            ':quantity' => $inquiry['quantity'] ?? null,
+            ':note'     => $inquiry['note']     ?? null,
+            ':source'   => $inquiry['source']   ?? 'chat',
+        ];
+        $stolpci = 'name, phone, email, product, quantity, note, source';
+        $mesta   = implode(', ', array_keys($vrednosti));
+        $ponovno = '';
 
-            return (int) $this->pdo()->lastInsertId();
+        try {
+            $kljuc = (string) ($inquiry['request_key'] ?? '');
+            if ($kljuc !== '' && isset($this->stolpci('inquiries')['request_key'])) {
+                $vrednosti[':request_key'] = $kljuc;
+                $stolpci .= ', request_key';
+                $mesta   .= ', :request_key';
+                // Odloči enoličen indeks in ne preverba pred zapisom: ponovitev lahko
+                // pride, ko prva oddaja še teče.
+                $ponovno = ' ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id), name = VALUES(name),
+                    phone = VALUES(phone), email = VALUES(email), product = VALUES(product),
+                    quantity = VALUES(quantity), note = VALUES(note)';
+            }
+
+            $stmt = $this->pdo()->prepare(
+                'INSERT INTO ' . $this->table('inquiries') . " ({$stolpci}, status, created_at)
+                 VALUES ({$mesta}, 'new', NOW())" . $ponovno
+            );
+            $stmt->execute($vrednosti);
+
+            // Baza pri ON DUPLICATE KEY vrne 1 za nov zapis, 2 za spremenjen in 0 za enak.
+            $spremembe = [0 => 'none', 1 => 'new'];
+
+            return [
+                'id'     => (int) $this->pdo()->lastInsertId(),
+                'change' => $spremembe[$stmt->rowCount()] ?? 'updated',
+            ];
         } catch (PDOException $e) {
             error_log('DirectMySQLAdapter::createInquiry: ' . $e->getMessage());
             throw new AdapterException('Povpraševanja ni bilo mogoče shraniti.');
+        }
+    }
+
+    /**
+     * Stolpci tabele in njihove vrste, npr. ['phone' => 'varchar(40)'].
+     *
+     * Obstoječa namestitev dobi nov stolpec šele, ko lastnik ročno požene SQL iz
+     * mape sql/. Do takrat mora koda delati po starem. Kadar branje ne uspe, vrne
+     * prazno: povpraševanje zaradi same preverbe ne sme pasti.
+     *
+     * @return array<string, string>
+     */
+    private function stolpci(string $tabela): array
+    {
+        try {
+            $stmt = $this->pdo()->query('SHOW COLUMNS FROM ' . $this->table($tabela));
+
+            return array_column($stmt->fetchAll(), 'Type', 'Field');
+        } catch (PDOException $e) {
+            error_log('DirectMySQLAdapter::stolpci: ' . $e->getMessage());
+            return [];
         }
     }
 

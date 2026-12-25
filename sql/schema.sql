@@ -103,7 +103,9 @@ CREATE TABLE ai_inquiries (
   note        VARCHAR(500) NULL,
   source      VARCHAR(20)  NOT NULL DEFAULT 'chat' COMMENT 'chat | voice',
   status      ENUM('new','handled','discarded') NOT NULL DEFAULT 'new',
+  request_key VARCHAR(64)  NULL COMMENT 'ponovljena oddaja z istim kljucem je isto povprasevanje',
   PRIMARY KEY (id),
+  UNIQUE KEY uq_inquiries_request (request_key),
   KEY idx_inquiries_status (status),
   KEY idx_inquiries_created (created_at)
 ) ENGINE=InnoDB AUTO_INCREMENT=500 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

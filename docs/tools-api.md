@@ -191,6 +191,7 @@ Odda povpraševanje stranke, da jo podjetje pokliče nazaj. Piše v bazo, enako 
 | `product` | ne | Kaj stranka želi, z njenimi besedami |
 | `quantity` | ne | Količina, kot jo je povedala: "3 kubike", "2 paleti" |
 | `note` | ne | Ozek dovoz, želeni teden ipd., do 500 znakov |
+| `request_key` | ne | Poljuben ključ oddaje, do 64 znakov. Ponovitev z istim ključem vrne isto številko in zapiše zadnje podatke. Brez ključa je vsaka oddaja novo povpraševanje |
 
 Nadomestki namesto podatka ("ime priimek", "neznano", "test@test.com" …) se
 zavrnejo. Primer spodaj z `confirmed: true` in veljavnimi polji zapiše pravo

@@ -96,15 +96,25 @@ final class InquiryTool extends Tool
             'source'   => 'chat',
         ];
 
-        $id = $this->adapter->createInquiry($inquiry);
+        // Ključ, ki ga agent ob ponovnem poskusu pošlje enakega. Star agent ga nima.
+        $kljuc = $this->optionalString($input, 'request_key', 64);
+        $zapis = $this->adapter->createInquiry($inquiry + ['request_key' => $kljuc]);
+        $id    = $zapis['id'];
 
-        // Povpraševanje je shranjeno; od tu naprej ne sme nič več pasti.
-        // Brez tega ovoja bi izklopljen mail() na strežniku podrl cel klic in
-        // stranka bi dobila napako, čeprav je njen zapis varno v bazi.
-        try {
-            $this->notifyBusiness($id, $inquiry);
-        } catch (Throwable $e) {
-            error_log("InquiryTool: obvestila za povprasevanje #{$id} ni bilo mogoce poslati: " . $e->getMessage());
+        // Povpraševanje je shranjeno, zato pošta ne sme več vplivati na odgovor.
+        // Do 25. 12. 2026 je stranka čakala nanjo: pri počasnem poštnem strežniku je
+        // agent po šestih sekundah javil napako in povpraševanje oddal še enkrat.
+        if ($zapis['change'] !== 'none') {
+            register_shutdown_function(function () use ($id, $inquiry, $zapis): void {
+                if (class_exists('Endpoint', false)) {
+                    Endpoint::oddajPredKoncem();
+                }
+                try {
+                    $this->notifyBusiness($id, $inquiry, $zapis['change'] === 'updated');
+                } catch (Throwable $e) {
+                    error_log("InquiryTool: obvestila za povprasevanje #{$id} ni bilo mogoce poslati: " . $e->getMessage());
+                }
+            });
         }
 
         return ToolResponse::ok([
@@ -119,7 +129,7 @@ final class InquiryTool extends Tool
      * vrednost z znakom za novo vrstico bi sicer omogočila vrivanje glav
      * (header injection) in zlorabo strežnika za pošiljanje neželene pošte.
      */
-    private function notifyBusiness(int $id, array $inquiry): void
+    private function notifyBusiness(int $id, array $inquiry, bool $popravek): void
     {
         $to   = defined('INQUIRY_EMAIL_TO')   ? trim(INQUIRY_EMAIL_TO)   : '';
         $from = defined('INQUIRY_EMAIL_FROM') ? trim(INQUIRY_EMAIL_FROM) : '';
@@ -129,7 +139,9 @@ final class InquiryTool extends Tool
         }
 
         $lines = [
-            'Novo povpraševanje prek spletnega asistenta.',
+            $popravek
+                ? 'Povpraševanje je bilo v istem klicu oddano še enkrat. Velja to sporočilo, ne prejšnje z isto številko.'
+                : 'Novo povpraševanje prek spletnega asistenta.',
             '',
             'Številka:  ' . $id,
             'Ime:       ' . $inquiry['name'],
@@ -143,7 +155,7 @@ final class InquiryTool extends Tool
         ];
 
         $body    = implode("\n", array_map('trim', $lines));
-        $subject = 'Novo povpraševanje #' . $id;
+        $subject = ($popravek ? 'Popravljeno' : 'Novo') . ' povpraševanje #' . $id;
 
         $mailer = new Mailer([
             'host'    => defined('SMTP_HOST')   ? SMTP_HOST   : '',

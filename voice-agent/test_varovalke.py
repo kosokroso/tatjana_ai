@@ -251,6 +251,39 @@ async def preveri_oddajo_povprasevanja() -> None:
         agent.poklici_orodje, agent.mašilo = prej
 
 
+async def preveri_kljuc_oddaje() -> None:
+    """Kadar odgovora ni, agent ne ve, ali je povpraševanje shranjeno.
+
+    Ponovitev gre zato z istim ključem in strežnik vrne isto številko. Drugo
+    povpraševanje v istem klicu je novo in dobi svoj ključ.
+    """
+    kljuci: list[str] = []
+    izidi = [False, True, True]
+
+    async def orodje(_ime, vsebina):
+        kljuci.append(vsebina["request_key"])
+        return {"success": izidi[len(kljuci) - 1], "data": None, "error": None}
+
+    async def tiho(*_, **__):
+        return None
+
+    prej = agent.poklici_orodje, agent.mašilo
+    agent.poklici_orodje, agent.mašilo = orodje, tiho
+    okolje = SimpleNamespace(session=SimpleNamespace(history=SimpleNamespace(items=[])))
+    podatki = {"name": "Marko Zupan", "phone": "", "email": "marko.zupan@gmail.com", "potrjeno": True}
+    try:
+        prvi_klic = TelefonskiAsistent("", "+38641234567")
+        for _ in izidi:
+            await prvi_klic.submit_inquiry(okolje, **podatki)
+        izidi.append(True)
+        await TelefonskiAsistent("", "+38641234567").submit_inquiry(okolje, **podatki)
+    finally:
+        agent.poklici_orodje, agent.mašilo = prej
+
+    assert kljuci[0] == kljuci[1], kljuci
+    assert len(set(kljuci)) == 3, kljuci
+
+
 async def _v_glas(razred, besedilo: str, velikost: int) -> list[str]:
     """Kaj gre v glas, kadar besedilo pride iz modela po kosih. Element na kos."""
     kosi: list[str] = [""]
@@ -455,6 +488,7 @@ if __name__ == "__main__":
     preveri_vprasanja()
     preveri_potrditve()
     asyncio.run(preveri_oddajo_povprasevanja())
+    asyncio.run(preveri_kljuc_oddaje())
     asyncio.run(preveri_naslov_po_kosih())
     preveri_kljuc()
     preveri_privzeto_mejo()

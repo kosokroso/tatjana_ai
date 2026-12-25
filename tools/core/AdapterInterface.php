@@ -48,10 +48,16 @@ interface AdapterInterface
      * Edina metoda, ki piše. Pri drugem ERP-ju bo zapis pristal drugam (nov
      * dokument, REST klic), zato spada sem in ne v tool.
      *
-     * @param array $inquiry name, phone, email, product, quantity, note, source
+     * Z istim request_key vrne isto številko in zapiše zadnje podatke: agent po
+     * prekinjeni povezavi ne ve, ali je bila prva oddaja shranjena, in jo ponovi.
+     *
+     * @param array $inquiry name, phone, email, product, quantity, note, source,
+     *                       request_key (neobvezno)
+     * @return array{id: int, change: string} change: 'new', 'updated' (ponovitev z
+     *               drugimi podatki) ali 'none' (enaka ponovitev)
      * @throws AdapterException če zapisa ni bilo mogoče shraniti
      */
-    public function createInquiry(array $inquiry): int;
+    public function createInquiry(array $inquiry): array;
 
     /**
      * Povpraševanja za skrbniški pregled, od najnovejšega.

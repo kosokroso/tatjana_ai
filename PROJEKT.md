@@ -207,9 +207,13 @@ stranko se spremenijo tri vrstice.
 - `voice-agent/test_predloga.py` — `.env.example` pozna vse, kar bere koda, z vrednostmi delujočih številk
 - `voice-agent/.env.v2`, `voice-agent/livekit-v2.toml` — nastavitve druge številke (razdelek 7)
 - `sql/schema.sql` — samo struktura, brez podatkov; `ai-storitve.sql`,
-  `storitve-znanje.sql`, `nero.sql`, `delovni-cas-24-7.sql` so vsebina za uvoz
+  `storitve-znanje.sql`, `nero.sql`, `delovni-cas-24-7.sql` so vsebina za uvoz;
+  `povprasevanja-ponovitev.sql` je nadgradnja obstoječe baze, z navodilom za kopijo
+  in vrnitev nazaj
 - `data/business-info.json` — roki in pogoji plačila
 - `tests/test-tools.sh` — 27 testov orodij prek HTTP; `tests/test-krisp.php` — števec Krispa
+- `tests/test-povprasevanje.php` — oddaja povpraševanja nad začasno lokalno MariaDB;
+  zagon je opisan v `tests/pomoc-baza.php`
 - `docs/setup.md`, `docs/telefon.md`, `docs/tools-api.md`
 
 ---
@@ -788,6 +792,7 @@ zapisano v promptu in je vsaj enkrat odpovedalo.
 | potrditev je brez pridržka | `_je_potrditev` (povpraševanje in termin) | do 24. 12. 2026 je veljala ena pritrdilna beseda, zato tudi "Ne, ni prav" |
 | naslov je stranka slišala | `_stranka_je_slisala` | povzetek z imenom ne pove, na kateri naslov gre ponudba |
 | nadomestki v poljih se zavrnejo | `submit_inquiry` | vpisal je "ime priimek" |
+| ponovljena oddaja ne naredi drugega povpraševanja | `request_key` v `submit_inquiry` in `ai_inquiries` | po izgubljenem odgovoru nihče ne ve, ali je zapis shranjen; prompt pa veli poskusiti še enkrat |
 | `verify` mora biti kontakt | `lookup_project` | klical je z "111" |
 | štetje ponovitev | `on_user_turn_completed` | pravilo v promptu je ob četrtem vprašanju spregledal |
 | obrati brez orodja | `on_user_turn_completed` | različne ubeseditve razbijejo štetje ponovitev |
@@ -980,7 +985,15 @@ model 399 € povedal kot končno ceno.
 **Vpogled v projekt zahteva dva podatka.** Številke so zaporedne in ugibljive.
 
 **Zapis v bazo je vir resnice, e-pošta ni.** Če pošiljanje odpove, povpraševanje
-ostane shranjeno in stranka dobi enak odgovor.
+ostane shranjeno in stranka dobi enak odgovor. Pošta gre zato šele po oddanem
+odgovoru (`Endpoint::oddajPredKoncem`). Do 25. 12. 2026 je odgovor čakal nanjo:
+poštni strežnik si sme vzeti 10 s na korak, agent pa po 6 s javi napako in odda
+še enkrat. Koliko traja oddaja, pokaže vrstica `orodje:submit-inquiry` v dnevniku
+agenta.
+
+**Ključ oddaje je na povpraševanje, ne na klic.** Agent ga zamenja, ko strežnik
+potrdi zapis, zato drugo povpraševanje v istem klicu dobi svojo številko. Ponovitev
+s spremenjenimi podatki popravi zapis in podjetju pošlje "Popravljeno povpraševanje".
 
 **Kategorije so omejene na tiste iz `tool-definitions.json`.** Nova kategorija v
 bazi bi bila za asistenta nevidna.

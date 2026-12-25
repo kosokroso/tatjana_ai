@@ -43,7 +43,7 @@ final class VascoAdapter implements AdapterInterface
         throw new AdapterException('VascoAdapter::getBusinessHours ni implementiran.');
     }
 
-    public function createInquiry(array $inquiry): int
+    public function createInquiry(array $inquiry): array
     {
         throw new AdapterException('VascoAdapter::createInquiry ni implementiran.');
     }

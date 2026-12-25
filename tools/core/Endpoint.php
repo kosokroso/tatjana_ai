@@ -94,7 +94,36 @@ final class Endpoint
     private static function send(ToolResponse $response): void
     {
         http_response_code($response->httpStatus());
+        // V medpomnilnik, da oddajPredKoncem() pozna dolžino. Brez njega se izpiše ob koncu.
+        ob_start();
         echo $response->toJson();
         exit;
+    }
+
+    /**
+     * Odda odgovor klicatelju, skripta pa teče naprej.
+     *
+     * Za delo, na katero klicatelj ne sme čakati. Agent po šestih sekundah stranki
+     * reče, da sistem ne odgovori, poštni strežnik pa si sme vzeti več.
+     */
+    public static function oddajPredKoncem(): void
+    {
+        ignore_user_abort(true);
+
+        foreach (['fastcgi_finish_request', 'litespeed_finish_request'] as $oddaj) {
+            if (function_exists($oddaj)) {
+                $oddaj();
+                return;
+            }
+        }
+
+        // Drugod klicatelj neha brati, ko prejme napovedano dolžino.
+        while (ob_get_level() > 1 && ob_end_flush());
+        if (!headers_sent() && ob_get_level() === 1 && !ini_get('zlib.output_compression')) {
+            header('Content-Length: ' . ob_get_length());
+            header('Connection: close');
+        }
+        while (ob_get_level() > 0 && ob_end_flush());
+        flush();
     }
 }

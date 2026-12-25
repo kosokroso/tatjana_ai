@@ -24,6 +24,7 @@ import os
 import random
 import re
 import time
+import uuid
 
 import httpx
 from dotenv import load_dotenv
@@ -696,6 +697,9 @@ class TelefonskiAsistent(Agent):
         # postavi nazaj na nič, zato zbiranje podatkov za povpraševanje — kjer
         # je več obratov brez orodja — ne zadene ob mejo.
         self._brez_orodja = 0
+        # Po izgubljenem odgovoru ne vemo, ali je povpraševanje shranjeno. Ponovitev
+        # gre z istim ključem, da strežnik vrne isto številko in ne naredi drugega.
+        self._kljuc_oddaje = uuid.uuid4().hex
         self.telefon_podjetja = ""
         self.eposta_podjetja = ""
         self.identiteta = identiteta
@@ -1317,7 +1321,8 @@ class TelefonskiAsistent(Agent):
             if napaka:
                 return napaka
 
-        vsebina = {"name": name, "phone": telefon, "email": naslov, "confirmed": True}
+        vsebina = {"name": name, "phone": telefon, "email": naslov, "confirmed": True,
+                   "request_key": self._kljuc_oddaje}
         for kljuc, vrednost in (("product", product), ("quantity", quantity), ("note", note)):
             if vrednost:
                 vsebina[kljuc] = vrednost
@@ -1327,6 +1332,7 @@ class TelefonskiAsistent(Agent):
         # zakopano sredi sistemskega prompta. Brez tega je klic po oddanem
         # povpraševanju obvisel v tišini, dokler ni odložila stranka.
         if odgovor.get("success"):
+            self._kljuc_oddaje = uuid.uuid4().hex
             sporocilo = (
                 "povej številko povpraševanja in da jo sodelavec pokliče na telefon, "
                 "da preveri e-poštni naslov — NE reci, da ponudbo pošljemo po e-pošti, "
