@@ -27,8 +27,8 @@ final class Logger
     // ali po črkah ("Z, U, P, A, N"), zato ga vzorca za e-pošto in telefon ne ujameta.
     private const LOCILO      = '(?:pika|ika|tika|ilka|vezaj|minus|podčrtaj|podcrtaj|plus)';
     private const CRKA        = '(?:\p{L}|be|ce|če|de|ef|ge|ha|jot|ka|el|em|en|pe|ku|er|es|eš|te|ve|ze|že|iks|ipsilon)';
-    private const PO_CRKAH    = '/(?<!\p{L})' . self::CRKA . '(?:[\s,.-]+(?:' . self::LOCILO . '[\s,.-]+)?' . self::CRKA . '(?!\p{L})){3,}/iu';
-    private const PRED_AFNO   = '/(?:[^\s,]+[\s,]+' . self::LOCILO . '[\s,]+)*(?:[^\s,]+[\s,]+){1,3}(?=(?:afna|at)(?!\p{L}))/iu';
+    private const PO_CRKAH    = '/(?<!\p{L})' . self::CRKA . '(?:[\s,.-]++(?:' . self::LOCILO . '[\s,.-]++)?' . self::CRKA . '(?!\p{L})){3,}+/iu';
+    private const PRED_AFNO   = '/(?<![^\s,])(?:[^\s,]++[\s,]++' . self::LOCILO . '[\s,]++)*(?:[^\s,]++[\s,]++){1,3}(?=(?:afna|at)(?!\p{L}))/iu';
 
     public function __construct(string $logDir, bool $maskPii = true, int $retentionDays = 14)
     {
@@ -164,11 +164,9 @@ final class Logger
         );
         $text = (string) preg_replace([self::PO_CRKAH, self::PRED_AFNO], ['[narekovano]', '[narekovano] '], $text);
         return (string) preg_replace_callback(
-            '/(?:\+?\d[\d\s,\/-]{7,}\d)/u',
-            function ($m) {
-                // Vejica loči tudi naštevanje ("1, 2 ali 3"); številka ima vsaj sedem števk.
-                return strlen((string) preg_replace('/\D+/', '', $m[0])) >= 7 ? $this->maskPhone($m[0]) : $m[0];
-            },
+            // Z vejicami samo, kar se začne kot telefonska številka; "1000, 2000" so cene.
+            '/(?:\+?\d[\d\s\/-]{7,}\d|(?:\+|\b0|\b386)[\d\s,\/-]{7,}\d)/u',
+            function ($m) { return $this->maskPhone($m[0]); },
             $text
         );
     }

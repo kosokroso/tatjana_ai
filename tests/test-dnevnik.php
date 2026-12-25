@@ -50,6 +50,7 @@ foreach ([
     'Pišem se Z, U, P, A, N.'                               => 'Pišem se [narekovano].',
     'Pišem se Z-U-P-A-N, hvala'                             => 'Pišem se [narekovano], hvala',
     'Številka je 041, 234, 567.'                            => 'Številka je [tel:***567].',
+    'Kličite +386 41, 234, 567 ali 0, 5, 3, 0, 0, 1, 0, 1, 0' => 'Kličite [tel:***567] ali [tel:***010]',
     'Pokličite na 041 234 567'                              => 'Pokličite na [tel:***567]',
     'Pišite na marko.zupan@example.com'                     => 'Pišite na m***@example.com',
 ] as $besedilo => $prav) {
@@ -62,10 +63,16 @@ foreach ([
     'Cena je od 1.200,00 €, vzdrževanje 45,00 € na mesec.',
     'Rad bi termin v ponedeljek, 28. decembra ob 9:00.',
     'Imam 1, 2 ali 3 podstrani.',
+    'Proračun je 1000, 2000 ali največ 3000 evrov.',
+    'Primerjava za leta 2024, 2025, 2026.',
     'A je v ceni tudi e-pošta? Če je, vzamem.',
     'Povejte del pred afno po črkah, prosim.',
 ] as $besedilo) {
     preveri($besedilo, $zapisi($besedilo), $besedilo);
 }
+
+// Brez prevajalnika JIT, ki ga gostovanje lahko izklopi, je dolg zapis vrnil prazno besedilo.
+ini_set('pcre.jit', '0');
+preveri('zelo dolgo črkovanje', $zapisi(str_repeat('a, ', 1300) . 'konec.'), '[narekovano], konec.');
 
 echo "\nvse v redu\n";
