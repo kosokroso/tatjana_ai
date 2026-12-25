@@ -43,7 +43,13 @@ from livekit.agents import (
 )
 from livekit.plugins import azure, openai, silero
 
-from eposta import izgovori_eposte, meja_pred_naslovom, popravi_naslov, prebran_naslov
+from eposta import (
+    brez_stresic,
+    izgovori_eposte,
+    meja_pred_naslovom,
+    popravi_naslov,
+    prebran_naslov,
+)
 from izgovorjava import besedilo_za_govor, meja_za_govor
 
 load_dotenv()
@@ -323,14 +329,43 @@ NADOMESTKI = {
 }
 
 
-# Besede, ob katerih preveza ne pride v postev. Namenoma siroko: lazen zadetek
-# pomeni, da sogovornik slisi "poklicite 112", kar je pri nesporazumu neskodljivo;
+# Razlogi, ob katerih preveza ne pride v poštev, ker klicatelj potrebuje reševalce.
+# Cele besede in zveze, brez strešic. Do 25. 12. 2026 so bili tu deli besed in na 112
+# je napotilo prave stranke: "gori" je v "Nova Gorica" in "kategorija", "nujn" v
+# "nujno želi govoriti", "padla" v "stran je padla". Lažen zadetek stranko odžene,
 # spregledan nujni primer pa stane sekunde, ki jih ni.
-NUJNI_PRIMERI = (
-    "112", "113", "nujn", "resiln", "rešiln", "reševal", "resev",
-    "policij", "gasil", "srcn", "srčn", "infarkt", "kap ", "kri ",
-    "nesrec", "nesreč", "padel", "padla", "ne diha", "zastrup",
-    "pozar", "požar", "gori", "utap",
+_OSEBA = (
+    r"(?:nekdo|oseba|clovek|moski|zenska|otrok|dojencek|fant|deklica|punca|mama|mati|oce|"
+    r"ata|babica|dedek|zena|moz|sin|hci|hcerka|brat|sestra|soseda?|prijatelj\w*|delav(?:ec|ka)|"
+    r"sodelav(?:ec|ka)|gospa|gospod|stranka|klicatelj\w*)"
+)
+_POMOZNE = r"(?: (?:je|sta|so|mi|mu|ji|nam|vam|jim|pravkar|ravnokar))*"
+NUJNI_PRIMERI = re.compile(
+    r"\b(?:"
+    r"reseval(?:ec|[cn]\w+)|resil(?:ec|[cn]\w+)|infarkt\w*|srcn\w+ (?:napad|zastoj)\w*"
+    r"|(?:mozgansk\w+|zadel\w*(?: \w+){0,2}) kap|kri|krvavi\w*|nezavest\w*"
+    r"|ne (?:more )?diha\w*|ne more vstati|zastrup\w*|utaplja\w*|utopil\w*"
+    # Ne kraj ("v Kranjski Gori") in ne lučka na armaturi.
+    r"|(?<!kranjski )(?<!crni )(?<!sveti )(?<!smarni )(?<!stari )(?<!luc )(?<!lucka )"
+    r"gori(?:jo)?(?! (?:\w+ )?luc)"
+    rf"|{_OSEBA}{_POMOZNE} pad(?:el|la|li)|pad(?:el|la|li){_POMOZNE} {_OSEBA}"
+    r"|pad(?:el|la|li)(?: \w+)? (?:po stopnicah|s stopnic|z lestve|z drevesa|s kolesa|z balkona)"
+    r")\b"
+)
+
+# Te besede pove tudi stranka z nujno zadevo ("nujen primer, stran ne deluje",
+# "naročilo številka 112"), zato štejejo samo, kadar v razlogu ni sledi o poslu.
+MORDA_NUJNI = re.compile(
+    r"\b(?:11[23]|nuj(?:en|n\w+) primer\w*"
+    r"|nujn\w+ (?:\w+ )?(?:pomoc|zdravnik)\w*(?! (?:sodelav|clovek|tehnik))"
+    r"|policij[aeio]|policist\w*|gasil(?:ec|c\w+)"
+    r"|(?<!po )(?:nesrec[aeio]|pozar(?:a|u|om|i)?)"
+    r")\b"
+)
+POSLOVNA_ZADEVA = re.compile(
+    r"\b(?:splet\w*|stran(?:i|jo)?|streznik\w*|sistem\w*|racun\w*|ponudb\w*|projekt\w*|"
+    r"naroc\w*|termin\w*|popravil\w*|servis\w*|skod[aeo]|zavaroval\w*|drustv\w*|"
+    r"reklamacij\w*|okvar\w*|pokvar\w*|pusca|ne del(?:a|uje)\w*)\b"
 )
 
 
@@ -410,8 +445,14 @@ def je_pravi_pozdrav(besedilo: str) -> bool:
 
 
 def je_nujni_primer(besedilo: str) -> bool:
-    nizko = (besedilo or "").lower()
-    return any(b in nizko for b in NUJNI_PRIMERI)
+    cisto = brez_stresic((besedilo or "").lower())
+    # Telefonska številka je ena beseda: "041 112 345" ni klic na 112. Ločilo ostane
+    # svoj znak, da se zveza ne sestavi čez mejo stavka ("stran je padla, stranka …").
+    cisto = re.sub(r"(?<=\d)[\s./-]+(?=\d)", "", cisto)
+    cisto = " ".join(re.sub(r"[^\w\s]+", " , ", cisto).split())
+    if NUJNI_PRIMERI.search(cisto):
+        return True
+    return bool(MORDA_NUJNI.search(cisto)) and not POSLOVNA_ZADEVA.search(cisto)
 
 
 def _je_nadomestek(vrednost: str) -> bool:

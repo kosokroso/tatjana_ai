@@ -25,6 +25,7 @@ from agent import (
     _povzetek_vsebuje_ime,
     izberi_filter_suma,
     je_narekovanje_eposte,
+    je_nujni_primer,
     je_podatek_stranke,
     je_samo_pritrditev,
     kljuc_vprasanja,
@@ -457,6 +458,90 @@ class _Slusalka(io.AudioOutput):
         self.on_playback_finished(playback_position=dolzina, interrupted=False)
 
 
+async def preveri_nujne_primere() -> None:
+    """Preveza ne zavrne prave stranke in ne spregleda nujnega primera.
+
+    Do 25. 12. 2026 je filter iskal dele besed. Stranka iz Nove Gorice, ki je želela
+    govoriti s sodelavcem, je slišala, naj odloži in pokliče 112.
+    """
+    for razlog in (
+        "Stranka iz Nove Gorice želi govoriti s sodelavcem",
+        "Vprašanje o kategoriji izdelkov",
+        "Stranka nujno želi govoriti s človekom",
+        "Nujna zadeva glede računa",
+        "Nujen primer: spletna stran ne deluje",
+        "Nujni primer, naročilo ni prišlo",
+        "Stranka nujno potrebuje pomoč pri spletni strani",
+        "Stranka nujno potrebuje pomoč sodelavca",
+        "Spletna stran je padla, stranka želi človeka",
+        "Stranka: stran je padla",
+        "Gospod pravi, da je strežnik padel",
+        "Prodaja je padla, želi pogovor o oglasih",
+        "Stranki je padla omara s stene",
+        "Gasilsko društvo želi ponudbo",
+        "Prostovoljni gasilci, društvo iz okolice, želijo ponudbo",
+        "Vprašanje o požarnih vratih",
+        "Po nesreči je izbrisala naročilo",
+        "Popravilo avta po prometni nesreči",
+        "Grozi s policijo zaradi neplačanega računa",
+        "Sodelavec je že reševal njeno težavo",
+        "Hotel v Kranjski Gori želi ponudbo",
+        "Na armaturi gori lučka za olje",
+        "Želi klic na 041 112 345",
+        "Naročilo številka 112",
+        "Pritožba zaradi zneska 1130 evrov",
+        "Želi govoriti s človekom",
+        "",
+    ):
+        assert not je_nujni_primer(razlog), razlog
+
+    for razlog in (
+        "Nujen primer",
+        "nujni primer",
+        "Klicatelj ima nujen primer in želi govoriti s človekom",
+        "Nujna medicinska pomoč",
+        "Nujno potrebuje pomoč",
+        "Nujno potrebuje zdravnika",
+        "Nekdo je padel",
+        "Nujen primer, nekdo je padel",
+        "Mama mi je padla",
+        "Padla je babica",
+        "V trgovini je otrok padel s kolesa",
+        "Klicateljica je padla po stopnicah",
+        "Je padla in ne more vstati",
+        "Moški ne diha",
+        "Oseba je v nezavesti",
+        "Potrebuje reševalce",
+        "potrebuje resevalce",
+        "Kliče reševalno vozilo",
+        "Potrebuje rešilca",
+        "Želi policijo",
+        "Išče gasilce",
+        "Požar v stanovanju",
+        "Hiša gori",
+        "Gori!",
+        "Infarkt",
+        "Srčni napad",
+        "Očeta je zadela kap",
+        "Teče kri",
+        "Močno krvavi",
+        "Prometna nesreča",
+        "Zastrupitev z gobami",
+        "Otrok se utaplja",
+        "Hotel je poklicati 112",
+        "Želi 113.",
+    ):
+        assert je_nujni_primer(razlog), razlog
+
+    # Isto skozi orodje: stranka iz Nove Gorice dobi povratni klic, ne številke 112.
+    okolje = SimpleNamespace(session=None)
+    klic = TelefonskiAsistent("", "+38641234567")
+    odgovor = await klic.predaj_cloveku(okolje, razlog="Stranka iz Nove Gorice želi sodelavca")
+    assert "112" not in odgovor["naslednji_korak"], odgovor
+    odgovor = await klic.predaj_cloveku(okolje, razlog="Nujen primer, nekdo je padel")
+    assert "112" in odgovor["naslednji_korak"], odgovor
+
+
 def preveri_premor_po_masilu() -> None:
     # 12. 12. 2026 je mašilo čakalo samo nase: LiveKit ga v tts_node pošlje po
     # kosih ("Moment, pogledam" in "."), koda pa je primerjala cel stavek. Pred
@@ -490,6 +575,7 @@ if __name__ == "__main__":
     asyncio.run(preveri_oddajo_povprasevanja())
     asyncio.run(preveri_kljuc_oddaje())
     asyncio.run(preveri_naslov_po_kosih())
+    asyncio.run(preveri_nujne_primere())
     preveri_kljuc()
     preveri_privzeto_mejo()
     print("vse v redu")

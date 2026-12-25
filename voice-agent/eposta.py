@@ -275,12 +275,12 @@ def _iz_narekovanja(besedilo: str) -> str:
             sestavljeno.append(STEVKE[zeton])
         else:
             # Cela beseda: ime, "gmail", "com". Strešice v naslovih ne obstajajo.
-            sestavljeno.append(_brez_stresic(zeton))
+            sestavljeno.append(brez_stresic(zeton))
 
     return "".join(sestavljeno)
 
 
-def _brez_stresic(beseda: str) -> str:
+def brez_stresic(beseda: str) -> str:
     razstavljeno = unicodedata.normalize("NFD", beseda)
     return "".join(z for z in razstavljeno if unicodedata.category(z) != "Mn")
 
