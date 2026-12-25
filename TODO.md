@@ -17,6 +17,7 @@ Zadnja posodobitev: 25. 12. 2026
       - [x] Počasna pošta ne zadrži več odgovora, ponovljena oddaja vrne isto številko
       - [x] Dolga opomba povpraševanja ne zavrne več
       - [x] Telefonsko povpraševanje ni več zapisano kot klepet (stari zapisi ostanejo)
+      - [x] Termin se pove z dnevom in datumom, ne "petek, petek" ali "čez štiri dni"
       - [x] Popravek e-poštne domene se po ugovoru stranke ne vrača (`mail.com`)
       - [x] Filter nujnih primerov ne napoti več stranke iz Nove Gorice na 112
       - [x] Iskanje po bazi znanja razume sklanjatve ("delate s kakšnim društvom")

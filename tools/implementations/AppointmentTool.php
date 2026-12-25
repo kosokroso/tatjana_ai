@@ -61,9 +61,12 @@ final class AppointmentTool extends Tool
 
     private function povedano(DateTimeImmutable $termin, DateTimeImmutable $zdaj): string
     {
-        $relativno = SlovenianDate::relativeDay($termin, $zdaj);
-        $dan = $relativno ?? (SlovenianDate::dayName((int) $termin->format('N'))
-            . ', ' . SlovenianDate::longDate($termin));
+        // "Čez štiri dni" mora stranka prešteti sama, zato dlje od pojutrišnjem
+        // povemo dan in datum.
+        $relativno = $termin < $zdaj->modify('midnight +3 days')
+            ? SlovenianDate::relativeDay($termin, $zdaj)
+            : null;
+        $dan = $relativno ?? SlovenianDate::longDate($termin);
 
         return $dan . ' ob ' . ltrim($termin->format('H:i'), '0');
     }

@@ -212,6 +212,8 @@ stranko se spremenijo tri vrstice.
   in vrnitev nazaj
 - `data/business-info.json` — roki in pogoji plačila
 - `tests/test-tools.sh` — 27 testov orodij prek HTTP; `tests/test-krisp.php` — števec Krispa
+- `tests/test-iskanje.php` (katalog in baza znanja) in `tests/test-termini.php` (izgovor
+  terminov): `php <datoteka>`, brez baze
 - `tests/test-povprasevanje.php` (oddaja povpraševanja) in `tests/test-namestitev.php`
   (čarovnik) nad začasno lokalno MariaDB; zagon je opisan v `tests/pomoc-baza.php`
 - `docs/setup.md`, `docs/telefon.md`, `docs/tools-api.md`
