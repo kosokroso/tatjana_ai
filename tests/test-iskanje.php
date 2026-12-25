@@ -1,8 +1,8 @@
 <?php
 /**
- * Samotest iskanja po katalogu. Zagon: php tests/test-iskanje.php
+ * Samotest iskanja po katalogu in bazi znanja. Zagon: php tests/test-iskanje.php
  *
- * Prave baze ne potrebuje: katalog je v SQLite v pomnilniku, stavki SQL pa so
+ * Prave baze ne potrebuje: podatki so v SQLite v pomnilniku, stavki SQL pa so
  * isti kot na strežniku. Dve razliki med bazama preizkus izravna:
  * - MySQL (utf8mb4_unicode_ci) ne loči "š" od "s", SQLite ju, zato nadomesti LIKE;
  * - MySQL zavrne parameter, ki v stavku nastopi dvakrat, SQLite ne, zato to
@@ -92,5 +92,60 @@ preveri('cena trgovine', $najdi('kakšna je cena spletne trgovine'), ['Spletna t
 preveri('česar ni v katalogu', $najdi('izdelava nakita za novo podjetje'), []);
 preveri('same splošne besede iščejo kot prej', $najdi('izdelava izdelkov'), ['Enostavna spletna stran', 'Spletna trgovina Shopify']);
 preveri('sama mašila niso ves katalog', $najdi('koliko stane'), []);
+
+echo "\nBaza znanja\n";
+$baza->exec('CREATE TABLE ai_knowledge (id INTEGER PRIMARY KEY, question TEXT, answer TEXT, keywords TEXT, active INTEGER)');
+$vpisi = static function (array $zapisi) use ($baza): void {
+    $baza->exec('DELETE FROM ai_knowledge');
+    $vnos = $baza->prepare('INSERT INTO ai_knowledge (question, answer, keywords, active) VALUES (?, ?, ?, 1)');
+    foreach ($zapisi as $zapis) {
+        $vnos->execute($zapis);
+    }
+};
+$znanje = static fn(string $q) => array_column($adapter->searchKnowledge($q), 'question');
+
+$zapisi = [
+    ['Ali delate tudi za društva?', 'Da, društva in šole dobijo popust.', 'društva, klubi, šole'],
+    ['Ali delate tudi za stranke izven vaše okolice?', 'Da, pridemo po vsej Sloveniji.', 'okolica, kraj, teren, prevoz'],
+    ['Kakšna je garancija?', 'Na opravljeno delo damo dve leti.', 'garancija, reklamacija'],
+    ['Ali imate parkirišče?', 'Pred delavnico je pet mest.', 'parkirišče, parkiranje'],
+    ['Katere storitve ponujate?', 'Mize, vrata in kuhinje po meri.', 'kaj delate, kaj ponujate, ponudba'],
+    ['Ali popravljate stare izdelke?', 'Da, če je popravilo smiselno.', 'popravilo, obnova'],
+    ['Kako poteka izdelava spletne strani?', 'Pogovor, načrt, izvedba.', 'spletna stran, potek'],
+    ['Koliko stane spletna stran?', 'Ceno potrdimo v ponudbi.', 'spletna stran, cena'],
+    ['Ali spletno stran tudi vzdržujete?', 'Da, mesečno.', 'spletna stran, vzdrževanje'],
+    ['Ali posnamete fotografije?', 'Da, za spletno stran in oglase.', 'fotografiranje, video'],
+];
+$vpisi($zapisi);
+
+// Slovenščina sklanja. Iste besede v drugem sklonu do 25. 12. 2026 niso našle ničesar.
+foreach ([
+    'delate s kakšnim društvom'       => 'Ali delate tudi za društva?',
+    'kako je z garancijo'             => 'Kakšna je garancija?',
+    'kako je s parkiriščem'           => 'Ali imate parkirišče?',
+    'kje lahko parkiram'              => 'Ali imate parkirišče?',
+    'rad bi uveljavljal reklamacijo'  => 'Kakšna je garancija?',
+    'ali pridete na teren'            => 'Ali delate tudi za stranke izven vaše okolice?',
+    'ali popravite omaro'             => 'Ali popravljate stare izdelke?',
+    'smo šola in nas zanima popust'   => 'Ali delate tudi za društva?', // kratka beseda, "šola" proti "šole"
+] as $vprasanje => $prav) {
+    preveri($vprasanje, $znanje($vprasanje)[0] ?? null, $prav);
+}
+preveri('samo splošne besede iščejo kot prej', $znanje('kaj delate')[0], 'Katere storitve ponujate?');
+// "spletna stran" je v štirih zapisih, fotografije v enem: pravi mora biti prvi.
+preveri('redka beseda pove več od pogoste', $znanje('ali naredite fotografije za spletno stran')[0], 'Ali posnamete fotografije?');
+
+// Česar v bazi ni, ne sme potrditi zapis o drugi temi.
+$vpisi(array_slice($zapisi, 1));
+preveri('društev ni v bazi', $znanje('Ali delate tudi za društva'), []);
+preveri('društev ni v bazi, drug sklon', $znanje('delate s kakšnim društvom'), []);
+preveri('"stranke" niso "stran"', $znanje('ali imate kakšne zadovoljne stranke'), []);
+preveri('"delate" samo ni zadetek', $znanje('ali delate ob sobotah'), []);
+preveri('"voda" ni "vodenje"', $znanje('ali prodajate vodo'), []);
+preveri('sama mašila niso vprašanje', $znanje('ali je to tako'), []);
+
+// Zajem kandidatov ne sme odrezati pravega zapisa, ko baza zraste.
+$vpisi(array_merge(array_fill(0, 200, ['Kako naročim spletno stran?', 'Po telefonu.', 'naročilo']), $zapisi));
+preveri('velika baza', $znanje('kako je s parkiriščem pred stranko')[0] ?? null, 'Ali imate parkirišče?');
 
 echo "\nvse v redu\n";

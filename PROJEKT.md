@@ -975,6 +975,15 @@ in Azure. Prav zato obstajajo meje iz razdelka 6 — brez njih je strop kartica.
 pretvorbi 78 € povedal kot "osemdeset evrov" — napačno ceno stranki. Za glas
 pretvorbo opravi TTS.
 
+**Iskanje po bazi znanja primerja korene, ne celih besed.** Stranka sklanja: "delate
+s kakšnim društvom" do 25. 12. 2026 ni našlo zapisa "Ali delate tudi za društva" in
+asistentka je rekla, da tega nima potrjenega. Splošne besede ("delate", "imate",
+"stranka") štejejo samo za vrstni red, sicer potrdijo zapis o drugi temi. Merjeno
+na izmišljenih vprašanjih nad bazo iz `sql/` in dvema izmišljenima (mizar, avtoservis):
+pravi zapis je prej našlo v 77 od 128 primerov, zdaj v 125; kjer odgovora v bazi ni,
+je bilo prazno v 45 od 59, zdaj v 49. Preden spremeniš prag ali seznam besed, poženi
+`tests/test-iskanje.php`.
+
 **Shema tabel nikoli ne briše.** Do 25. 12. 2026 se je `sql/schema.sql` začela z
 `DROP TABLE`, zato je druga namestitev v isti bazi izbrisala povpraševanja prve,
 še preden je sama padla. Zdaj se čarovnik ustavi, če katera od tabel že obstaja.

@@ -17,6 +17,7 @@ Zadnja posodobitev: 25. 12. 2026
       - [x] Počasna pošta ne zadrži več odgovora, ponovljena oddaja vrne isto številko
       - [x] Dolga opomba povpraševanja ne zavrne več
       - [x] Telefonsko povpraševanje ni več zapisano kot klepet (stari zapisi ostanejo)
+      - [x] Iskanje po bazi znanja razume sklanjatve ("delate s kakšnim društvom")
       - [x] Druga namestitev v isti bazi ne izbriše povpraševanj prve in z drugo
             predpono uspe
       - [ ] Poženi `sql/povprasevanja-nadgradnja.sql` (kopija in vrnitev sta opisani v

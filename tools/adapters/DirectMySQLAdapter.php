@@ -34,6 +34,18 @@ final class DirectMySQLAdapter implements AdapterInterface
         'nove', 'novi', 'majhn', 'manjš',
     ];
 
+    /**
+     * Besede, ki so v skoraj vsakem vprašanju ali zapisu baze znanja. Vrstni red
+     * izboljšajo, same pa niso razlog, da je zapis zadetek: "Ali delate tudi za
+     * društva" je našlo vse, kar ima med ključnimi besedami "kaj delate". "Stranka"
+     * je tu tudi zato, ker ima isti koren kot "stran".
+     */
+    private const SPLOSNE_BESEDE_ZNANJA = [
+        'delate', 'delamo', 'delajo', 'delo', 'imate', 'imam', 'imajo', 'nudite', 'ponujate',
+        'kakšen', 'kakšna', 'vaša', 'vaših', 'vašim', 'želim', 'želite', 'zanima', 'prosim',
+        'moram', 'dobim', 'dobite', 'rabim', 'potrebujem', 'mogoče', 'potem', 'podjetje', 'stranka',
+    ];
+
     /** @var PDO|null */
     private $pdo = null;
     /** @var array */
@@ -540,6 +552,33 @@ final class DirectMySQLAdapter implements AdapterInterface
         return array_values(array_unique($tokens));
     }
 
+    /**
+     * Koren besede in vzorec, ki jo v besedilu brez strešic najde tudi v drugem sklonu.
+     *
+     * Daljša beseda se skrajša na prvih pet črk, enako kot v katalogu. Kratki bi to
+     * pustilo končnico ("mizo" ne najde "miza"), zato izgubi končni samoglasnik, v
+     * besedilu pa sme imeti največ dve črki več: "vodo" ne sme najti "vodenje".
+     *
+     * @return array{0: string, 1: string}
+     */
+    private static function korenBesede(string $beseda): array
+    {
+        $beseda = self::brezStresic($beseda);
+        if (mb_strlen($beseda) > 5) {
+            $koren = mb_substr($beseda, 0, 5);
+            return [$koren, '/\b' . $koren . '/u'];
+        }
+
+        $koren = (string) preg_replace('/[aeiou]$/', '', $beseda);
+        return [$koren, '/\b' . $koren . '\w{0,2}\b/u'];
+    }
+
+    /** Baza pri LIKE ne loči "š" od "s". Primerjava v PHP mora ravnati enako. */
+    private static function brezStresic(string $besedilo): string
+    {
+        return strtr(mb_strtolower($besedilo), ['č' => 'c', 'ć' => 'c', 'š' => 's', 'ž' => 'z', 'đ' => 'd']);
+    }
+
     public function searchKnowledge(string $query, int $limit = 3): array
     {
         // Locila se drzijo besede: "organizacije?" se z "organizacije" ne ujema.
@@ -561,32 +600,42 @@ final class DirectMySQLAdapter implements AdapterInterface
             return [];
         }
 
+        // Stranka sklanja, zapis pa ima svojo obliko: "delate s kakšnim društvom" do
+        // 25. 12. 2026 ni našlo zapisa "Ali delate tudi za društva".
+        $vzorci = [];
+        foreach ($besede as $beseda) {
+            [$koren, $vzorec] = self::korenBesede($beseda);
+            $vzorci[$koren] ??= $vzorec;
+        }
+        $splosni    = array_map(static fn($b) => self::korenBesede($b)[0], self::SPLOSNE_BESEDE_ZNANJA);
+        $vsebinski  = array_diff(array_map('strval', array_keys($vzorci)), $splosni) ?: array_keys($vzorci);
+
         // LIKE in ne MATCH: polnotekstovni indeks slovenscine ne pregiba, zato
         // "drustva" ne najde "drustvo". LIKE z delnim ujemanjem to premosti,
         // pri nekaj sto zapisih pa je hitrost brez pomena.
         $pogoji = [];
         $parametri = [];
-        foreach (array_values($besede) as $i => $beseda) {
+        foreach (array_keys($vzorci) as $i => $koren) {
             // Vsaka pojavitev rabi svoj imenovani parameter: isti dvakrat
             // pomeni SQLSTATE[HY093] pri pravih pripravljenih stavkih.
             $kv = ':v' . $i . 'q';
             $ka = ':v' . $i . 'a';
             $kk = ':v' . $i . 'k';
             $pogoji[] = "(question LIKE {$kv} OR answer LIKE {$ka} OR keywords LIKE {$kk})";
-            $vzorec = '%' . $beseda . '%';
-            $parametri[$kv] = $vzorec;
-            $parametri[$ka] = $vzorec;
-            $parametri[$kk] = $vzorec;
+            $delno = '%' . $koren . '%';
+            $parametri[$kv] = $delno;
+            $parametri[$ka] = $delno;
+            $parametri[$kk] = $delno;
         }
 
         // LIMIT tu je zajem kandidatov, ne koncno stevilo zadetkov: omejitev na
         // $limit je rezala pred ocenjevanjem, zato je pravi zadetek lahko ostal
-        // zunaj, ocenile pa so se tri nakljucne vrstice. Baza znanja ima nekaj
-        // desetin vnosov, zato je zajem 50 vrstic brez posledic za hitrost.
+        // zunaj, ocenile pa so se tri nakljucne vrstice. Koren zadene vec vrstic kot
+        // cela beseda, zato je zajem vecji od vsake baze, ki jo ureja clovek.
         $sql = 'SELECT id, question, answer, keywords
                 FROM ' . $this->table('knowledge') . '
                 WHERE active = 1 AND (' . implode(' OR ', $pogoji) . ')
-                LIMIT 50';
+                LIMIT 1000';
 
         try {
             $stmt = $this->pdo()->prepare($sql);
@@ -600,29 +649,40 @@ final class DirectMySQLAdapter implements AdapterInterface
         // Ena sama ujemajoca beseda je prevec ohlapna. "Ali delate tudi za
         // drustva" se je z zapisom "Ali delate tudi za stranke izven vase
         // okolice" ujelo samo na besedi "delate" - in asistent je iz zapisa o
-        // geografiji sklepal o drustvih. Ko je besed vec, jih mora zadeti vsaj
-        // dve, sicer zadetek ni o isti temi.
-        $najmanj = count($besede) > 1 ? 2 : 1;
+        // geografiji sklepal o drustvih. Zato mora biti zadeta vsaj ena beseda, ki
+        // ni splosna, in ko je takih vec, sta potrebni dve tocki.
+        $najmanj = count($vsebinski) > 1 ? 2 : 1;
 
-        $ocenjeni = [];
-        foreach ($vrstice as $vrstica) {
-            $kljucne = mb_strtolower((string) ($vrstica['keywords'] ?? ''));
-            $seno    = mb_strtolower($vrstica['question'] . ' ' . $vrstica['answer']) . ' ' . $kljucne;
-            $tocke = 0;
-            foreach ($besede as $beseda) {
-                if (mb_strpos($seno, $beseda) === false) {
-                    continue;
-                }
+        $tocke     = [];
+        $pogostost = array_fill_keys(array_keys($vzorci), 0);
+        foreach ($vrstice as $i => $vrstica) {
+            $kljucne = self::brezStresic((string) ($vrstica['keywords'] ?? ''));
+            $seno    = self::brezStresic($vrstica['question'] . ' ' . $vrstica['answer']);
+            foreach ($vzorci as $koren => $vzorec) {
                 // Zadetek v kljucnih besedah steje dvojno, ker so te vpisane
                 // rocno in povedo temo vnosa. Vprasanje se po masilih skrci na
                 // dve besedi; ce glagola v bazi ni nikjer, prag dveh besed ni
                 // dosegljiv in pravi vnos pade ven. Lazni zadetek iz vprasanja
                 // ali odgovora (zgodba o drustvih zgoraj) s tem ne pridobi nicesar.
-                $tocke += mb_strpos($kljucne, $beseda) !== false ? 2 : 1;
+                $steje = preg_match($vzorec, $kljucne) ? 2 : (int) preg_match($vzorec, $seno);
+                if ($steje > 0) {
+                    $tocke[$i][$koren] = $steje;
+                    $pogostost[$koren]++;
+                }
             }
-            if ($tocke >= $najmanj) {
-                $ocenjeni[] = ['tocke' => $tocke, 'vrstica' => $vrstica];
+        }
+
+        $ocenjeni = [];
+        foreach ($tocke as $i => $poBesedah) {
+            if (!array_intersect_key($poBesedah, array_flip($vsebinski)) || array_sum($poBesedah) < $najmanj) {
+                continue;
             }
+            // Vrstni red: beseda, ki je v polovici zapisov, o pravem ne pove skoraj nič.
+            $ocena = 0.0;
+            foreach ($poBesedah as $koren => $steje) {
+                $ocena += $steje / sqrt($pogostost[$koren]);
+            }
+            $ocenjeni[] = ['tocke' => $ocena, 'vrstica' => $vrstice[$i]];
         }
 
         usort($ocenjeni, static fn($a, $b) => $b['tocke'] <=> $a['tocke']);
