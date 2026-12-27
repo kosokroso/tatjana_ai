@@ -2,16 +2,15 @@
 -- Delovni cas: odprto 24 ur, vse dni v tednu
 --
 -- Tatjana sprejme klic ob vsaki uri tudi brez tega SQL-a: ai/call-guard.php
--- delovnega casa ne preverja. Ta tabela doloca troje drugega:
+-- delovnega casa ne preverja. Ta tabela doloca dvoje drugega:
 --   1. kaj Tatjana POVE, ko jo kdo vprasa po delovnem casu;
 --   2. ali sme prevezati na sodelavca (ai/agent-config.php posilja
---      transfer_phone samo, kadar je open_now resnicen);
---   3. katere termine ponudi (DirectMySQLAdapter::findFreeSlots).
+--      transfer_phone samo, kadar je open_now resnicen).
+-- Ur za sestanke ne doloca vec: te so v config.php (APPOINTMENT_*).
 --
 -- Posledica, ki jo je treba poznati: po tem SQL-u je podjetje odprto tudi
--- ponoci, zato bo Tatjana ob treh zjutraj poskusila prevezati na TRANSFER_PHONE
--- in ponujala termine sredi noci. Ce to ni zeleno, nastavi namesto 00:00-23:59
--- pravi cas, ko nekdo res dvigne telefon.
+-- ponoci, zato bo Tatjana ob treh zjutraj poskusila prevezati na TRANSFER_PHONE.
+-- Ce to ni zeleno, nastavi namesto 00:00-23:59 pravi cas, ko nekdo res dvigne telefon.
 --
 -- Zagon: phpMyAdmin, baza kreati02_wp_iuikg, zavihek SQL.
 -- ------------------------------------------------------------

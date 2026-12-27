@@ -69,9 +69,17 @@ Vsebino ureja podjetje v `admin/znanje.php`; v kodi je ni. Če odgovora ni, tega
 **ne zapolni s splošnim znanjem** — pove, da bo potrdil sodelavec.
 
 ### Dogovori termin
-Prosti termini se izpeljejo iz delovnega časa in že zasedenih vrstic, ne iz
-vnaprej pripravljene tabele. Zasedenost se preveri **še enkrat tik pred
-zapisom**: med tem, ko stranka pove ime in telefon, lahko termin vzame nekdo drug.
+Najprej **tretji delovni dan** po klicu, od ponedeljka do petka med 9. in 16. uro,
+brez dela prostih dni. Ponudi do tri ure na različne dni. Pravila so v
+`tools/core/UrnikSestankov.php`, nastavljiva z `APPOINTMENT_*` v `config.php`, in
+**namenoma ločena od delovnega časa**: `ai_business_hours` pove, kdaj se podjetje
+oglasi na telefon, in je pri nas odprta 24 ur. 23. 12. 2026 je Tatjana zato ponudila
+sestanek ob polnoči in izgubila stranko.
+
+Strežnik ob zapisu preveri ista pravila in zasedenost. Preverba in zapis tečeta pod
+zaporo v bazi (`GET_LOCK`), da hkratna klica ne dobita iste ure; brez nje je v
+preizkusu dvojna rezervacija nastala v 18 od 30 poskusov. Po zapisu podjetje dobi
+pošto na `INQUIRY_EMAIL_TO`, poslano šele po odgovoru stranki.
 
 ### Preveže na človeka
 Ko stranka izrecno želi sodelavca, ko se pritožuje, ali ko ji dvakrat zapored ni
@@ -174,6 +182,7 @@ stranko se spremenijo tri vrstice.
 | `core/Logger.php` | Dnevnik klicev in pogovorov z maskiranjem osebnih podatkov. |
 | `core/KrispPoraba.php` | Mesečni števec sekund s Krispom, po agentu. Podlaga za samodejni umik (razdelek 7). |
 | `core/Mailer.php` | Lasten odjemalec SMTP — `mail()` je na gostovanju izklopljen. |
+| `core/UrnikSestankov.php` | Kdaj so sestanki mogoči: ure, delovni dnevi, dela prosti dnevi, izbor ponudbe. |
 | `core/SlovenianDate.php` | Slovenska imena dni in mesecev, relativni datumi. |
 | `adapters/DirectMySQLAdapter.php` | MySQL prek pripravljenih stavkov, s predpono tabel. |
 | `adapters/VascoAdapter.php` | Predloga za ERP. Vse metode vržejo `AdapterException`. |
@@ -214,8 +223,10 @@ stranko se spremenijo tri vrstice.
   in vrnitev nazaj
 - `data/business-info.json` — roki in pogoji plačila
 - `tests/test-tools.sh` — 27 testov orodij prek HTTP; `tests/test-krisp.php` — števec Krispa
-- `tests/test-iskanje.php` (katalog in baza znanja) in `tests/test-termini.php` (izgovor
-  terminov): `php <datoteka>`, brez baze
+- `tests/test-iskanje.php` (katalog in baza znanja) in `tests/test-termini.php` (pravila za
+  sestanke in izgovor): `php <datoteka>`, brez baze
+- `tests/test-rezervacija.php` (ponudba, zapis, pošta in hkratne rezervacije) nad začasno
+  lokalno MariaDB
 - `tests/test-povprasevanje.php` (oddaja povpraševanja) in `tests/test-namestitev.php`
   (čarovnik) nad začasno lokalno MariaDB; zagon je opisan v `tests/pomoc-baza.php`
 - `docs/setup.md`, `docs/telefon.md`, `docs/tools-api.md`
@@ -234,7 +245,7 @@ Vse tabele s predpono iz `DB_PREFIX` (privzeto `ai_`).
 | `ai_inquiries` | Povpraševanja. Ime, telefon in **e-pošta obvezni**. Stanje: `new`/`handled`/`discarded`. |
 | `ai_business_hours` | Delovni čas, 1 = ponedeljek … 7 = nedelja. |
 | `ai_knowledge` | Odgovori na vprašanja, ki niso o ceni. `keywords` obstaja, ker stranka po telefonu redko uporabi iste besede kot zapisan odgovor. |
-| `ai_appointments` | Dogovorjeni termini. Prostih terminov ni v tabeli — izpeljejo se iz delovnega časa. |
+| `ai_appointments` | Dogovorjeni termini. Prostih terminov ni v tabeli — izpeljejo se iz `UrnikSestankov`. |
 
 ---
 
@@ -389,9 +400,8 @@ ima stranka, da jih modelu sploh ne ponudi. Samo izklopljeno orodje ne bi bilo d
 Tatjana bi termin ponudila, dobila 404 in se opravičila za okvaro. Željo po sestanku
 zapiše kot povpraševanje.
 
-Razlog za privzeti izklop: rezervacija ne pozna praznikov, hkratna klica lahko dobita
-isti termin, podjetje pa o rezervaciji ne dobi pošte. Obstoječe namestitve z
-`appointment` v `config.php` delajo kot prej.
+Izklop ostaja privzet, ker mora ure za sestanke potrditi vsaka stranka posebej.
+Obstoječe namestitve z `appointment` v `config.php` termine ponujajo naprej.
 
 ### Tatjana V2 — druga številka za predstavitev (21. 10. 2026)
 
@@ -960,6 +970,13 @@ Obvestilo o snemanju je **narejeno**: `CALL_RECORDING_NOTICE` pride v pozdrav
 takoj za predstavitvijo, torej preden klicatelj kaj pove. Od 25. 12. 2026 velja
 običajno besedilo tudi, kadar konstante v `config.php` ni; prej je tak strežnik klic
 snemal brez obvestila. Izklopi ga samo prazna vrednost.
+
+**Pozdrava ni mogoče prekiniti** (27. 12. 2026). V klicu 23. 12. je klicatelj rekel
+"Zdravo", preden se je pozdrav zaslišal; LiveKit ga je zavrgel in klic je tekel brez
+obvestila. Cena: kar klicatelj reče med pozdravom, se izgubi. `livekit-agents` 1.8.1
+prepisu takrat pošilja tišino (`discard_audio_if_uninterruptible`, privzeto vklopljeno).
+Z izklopom se povedano ne bi rešilo: obrat, končan med pozdravom, LiveKit vseeno preskoči.
+Pozdrav se zato konča z vprašanjem.
 
 **Tatjana se predstavi kot digitalna asistentka** (Luka, 25. 12. 2026), na vprašanje
 "A si ti robot?" pa odgovori, da ni človek. Prej se je predstavila samo z imenom in

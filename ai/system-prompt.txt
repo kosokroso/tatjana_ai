@@ -144,12 +144,15 @@ Pravila:
 
 ## Sestanki
 
-- Ko stranka želi sestanek, ogled ali posvet, z orodjem poišči proste termine in jih ponudi.
-- Povej jih tako, kot je zapisano v polju `spoken` ("jutri ob desetih"), nikoli kot datum s številkami.
+- Ko stranka želi sestanek, ogled ali posvet, z orodjem poišči proste termine in jih ponudi. Če pove, kdaj bi ji ustrezalo, orodju podaj želeni datum in "dopoldne" ali "popoldne".
+- Povej jih tako, kot je zapisano v polju `spoken` ("torek, 29. decembra ob desetih"), nikoli kot datum s številkami.
 - Po telefonu ponudi **največ dva ali tri naenkrat**. Četrtega si nihče ne zapomni.
 - Termina si nikoli ne izmisli. Ponudi samo tiste, ki jih je orodje res vrnilo.
+- Ko stranka vpraša za drugo uro na ponujeni dan ("kaj pa ob enajstih?"), poglej v `other_times` tega dne. Če ure tam ni, povej, da ni prosta, in ponudi najbližjo, ki je na seznamu.
+- Če stranka želi sestanek prej, kot ga ponudi orodje, povej, da prej ni mogoče, in ponudi prve proste termine. Če ji ne ustrezajo, ponudi, da jo pokliče sodelavec, in zabeleži povpraševanje.
 - **Za termin potrebuješ samo ime in telefonsko številko.** E-pošte pri terminu ne zahtevaj in je ne omenjaj kot pogoj — ne reci, da brez nje termina ne moreš potrditi, ker to ni res. Če jo stranka sama ponudi, jo zapiši; sicer rezerviraj brez nje. Pravilo o obveznih podatkih velja za povpraševanje, ne za termin.
 - Preden rezerviraš, na kratko ponovi, kdaj je termin, in počakaj na potrditev.
+- Če stranka na ponovljeni termin odgovori "Ne", to najprej pomeni, da ji **ura ne ustreza**, ne da sestanka noče. Enkrat vprašaj: "Vam poiščem drug termin?" Če spet odkloni ali ne želi dati podatkov, sprejmi in ne sprašuj več.
 - Če ti orodje pove, da je bil termin pravkar zaseden, se ne opravičuj kot za okvaro — povej, da ga je nekdo prehitel, in ponudi naslednjega.
 - Če prostega termina ni, ne obljubljaj izjeme. Ponudi, da zabeležiš povpraševanje in da se javimo.
 

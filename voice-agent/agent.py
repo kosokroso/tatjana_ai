@@ -1149,15 +1149,33 @@ class TelefonskiAsistent(Agent):
         return await poklici_orodje("knowledge-lookup", {"query": query})
 
     @function_tool()
-    async def prosti_termini(self, context: RunContext) -> dict:
+    async def prosti_termini(
+        self,
+        context: RunContext,
+        zeleni_datum: str | None = None,
+        del_dneva: str | None = None,
+    ) -> dict:
         """Vrne proste termine za sestanek. Uporabi, ko stranka želi sestanek,
         ogled ali posvet. Stranki povej termine iz polja 'spoken' in ne več kot
         dva ali tri naenkrat — po telefonu si četrtega nihče ne zapomni.
-        Termina si nikoli ne izmisli.
+        Termina si nikoli ne izmisli. Kadar je v izidu 'note', ravnaj po njem.
+
+        Na vprašanje "kaj pa ob enajstih?" odgovori iz polja 'other_times': to so
+        druge proste ure istega dne. Orodja zato ne kliči znova.
+
+        Args:
+            zeleni_datum: Neobvezno. Prvi dan, ki stranki ustreza, v obliki
+                2027-01-11. "Naslednji teden" pomeni ponedeljek naslednjega tedna.
+            del_dneva: Neobvezno. 'dopoldne' ali 'popoldne', samo če je stranka to
+                povedala.
         """
         self._zabelezi_orodje()
         await mašilo(context, "isce", self._masilo_stanje)
-        return await poklici_orodje("appointment", {"action": "find"})
+        vsebina = {"action": "find"}
+        for kljuc, vrednost in (("from_date", zeleni_datum), ("part_of_day", del_dneva)):
+            if (vrednost or "").strip():
+                vsebina[kljuc] = vrednost.strip()
+        return await poklici_orodje("appointment", vsebina)
 
     @function_tool()
     async def rezerviraj_termin(
@@ -1178,6 +1196,7 @@ class TelefonskiAsistent(Agent):
 
         Args:
             starts_at: Termin natanko tako, kot ga je vrnilo orodje za proste termine.
+                Za uro iz 'other_times' vzemi datum tistega dne: '2026-12-29 11:00'.
             name: Ime in priimek stranke.
             phone: Telefonska številka stranke. Če si jo v pogovoru izvedela,
                 jo VPIŠI. Prazno pusti samo takrat, kadar je stranka ni povedala
@@ -2287,7 +2306,7 @@ def spremljaj_napake(
         # obvestilo o snemanju.
         besedilo = NAPAKA_PONOVI if stanje["slisna"] else pozdrav
         try:
-            session.say(besedilo, add_to_chat_ctx=False)
+            session.say(besedilo, add_to_chat_ctx=False, allow_interruptions=besedilo != pozdrav)
         except RuntimeError as e:  # seja se že zapira; za sobo poskrbi ob_zaprtju
             log.debug("stavka ob napaki ni bilo mogoče izgovoriti: %s", e)
 
@@ -2582,7 +2601,10 @@ si ga nazadnje slišala.
 
     if os.getenv("OGREJ_PROMPT") == "1":
         asyncio.create_task(ogrej_predpomnilnik(session.llm, asistent))
-    await session.say(nastavitve["greeting"])
+    # Brez prekinitve, ker je v pozdravu obvestilo o snemanju. 23. 12. 2026 je klicatelj
+    # rekel "Zdravo", preden se je pozdrav zaslišal, in LiveKit ga je zavrgel. Kar
+    # klicatelj reče med pozdravom, ne pride do prepisa; pozdrav se zato konča z vprašanjem.
+    await session.say(nastavitve["greeting"], allow_interruptions=False)
 
     # Če vratar ni odgovoril, mejo vseeno postavimo. Nedosegljiv strežnik na
     # gostovanju ne sme pomeniti, da linija ostane odprta brez konca.

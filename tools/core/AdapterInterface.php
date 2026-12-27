@@ -137,16 +137,17 @@ interface AdapterInterface
     public function deleteKnowledge(int $id): bool;
 
     /**
-     * Prosti termini v naslednjih dneh.
+     * Izmed možnih začetkov vrne tiste, ki še niso zasedeni.
      *
-     * Izpeljani iz delovnega časa in že zasedenih terminov, ne iz vnaprej
-     * pripravljene tabele: tako ni česa vzdrževati in asistent ne more ponuditi
-     * termina, ki ga ni.
+     * Kdaj so sestanki sploh mogoči, odloča UrnikSestankov in ne adapter: pravilo mora
+     * biti za vse vire podatkov isto. Tabele prostih terminov ni, ker je nihče ne bi
+     * vzdrževal.
      *
-     * @return string[] Začetki v obliki "Y-m-d H:i"
+     * @param DateTimeImmutable[] $candidates po vrsti od prvega do zadnjega
+     * @return DateTimeImmutable[]
      * @throws AdapterException
      */
-    public function findFreeSlots(DateTimeImmutable $from, int $days, int $durationMin, int $limit = 6): array;
+    public function findFreeSlots(array $candidates, int $durationMin): array;
 
     /**
      * Rezervira termin. Vrne številko termina, ali 0, če je bil medtem zaseden.

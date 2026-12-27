@@ -88,7 +88,7 @@ final class VascoAdapter implements AdapterInterface
         throw new AdapterException('VascoAdapter::deleteKnowledge ni implementiran.');
     }
 
-    public function findFreeSlots(DateTimeImmutable $from, int $days, int $durationMin, int $limit = 6): array
+    public function findFreeSlots(array $candidates, int $durationMin): array
     {
         throw new AdapterException('VascoAdapter::findFreeSlots ni implementiran.');
     }
