@@ -38,7 +38,7 @@ cilj; hitra uvedba nove stranke je.
 | Stanje projekta obstoječe stranke | zahteva dva ujemajoča se podatka (številka projekta IN telefon ali e-pošta); ob neujemanju enak odgovor kot pri neobstoječem projektu |
 | Povpraševanje | zbere ime, telefon in e-pošto, povzame, počaka na potrditev, šele nato odda; podrobnosti v polje `note` |
 | Splošna vprašanja | iz baze znanja, ki jo podjetje ureja v `admin/znanje.php`; brez odgovora ne ugiba, ampak napove sodelavca |
-| Termin | najprej tretji delovni dan po klicu, pon–pet 9–16, brez dela prostih dni (nastavljivo, ločeno od delovnega časa); pravila in zasedenost strežnik preveri še enkrat tik pred zapisom, podjetje dobi pošto |
+| Termin | prosti termini se izpeljejo iz delovnega časa in zasedenih vrstic; zasedenost se preveri še enkrat tik pred zapisom |
 | Preveza na človeka | ob izrecni želji, pritožbi ali dveh zaporednih neznanih odgovorih, samo znotraj delovnega časa |
 | Telefonske posebnosti | prebere številko klicatelja iz SIP povezave (`sip.phoneNumber`), da je ni treba narekovati; sama odloži slušalko (orodje `koncaj_pogovor`) |
 

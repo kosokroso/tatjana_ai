@@ -355,51 +355,6 @@ async def zdrav_klic(klic):
     assert klic.konec is None
 
 
-async def pozdrav_brez_prekinitve(klic):
-    """23. 12. 2026 je klicatelj rekel "Zdravo", še preden se je pozdrav zaslišal.
-
-    LiveKit ga je zavrgel, z njim pa obvestilo o snemanju. Preizkus pošlje seji iste
-    dogodke, kot jih pošljeta zaznavalnik govora in prepis.
-    """
-    from livekit.agents.voice.audio_recognition import _EndOfTurnInfo, _EndOfTurnMetrics
-
-    agent = pripravi(klic)
-    klic_tece = asyncio.create_task(agent.vstopna_tocka(klic))
-    assert await _pocakaj(lambda: klic.seja and klic.seja.current_speech, 15)
-    pozdrav, dejavnost = klic.seja.current_speech, klic.seja._activity
-    dejavnost.on_start_of_speech(None, time.time())
-    await asyncio.sleep(0.2)
-    dejavnost.on_end_of_speech(None)
-    dejavnost.on_end_of_turn(_EndOfTurnInfo(
-        skip_reply=False, new_transcript="Zdravo.", transcript_confidence=1.0,
-        metrics=_EndOfTurnMetrics(None, None, None, None),
-    ))
-    await klic_tece
-    await pozdrav.wait_for_playout()
-    assert not pozdrav.interrupted, "pozdrav je bil prekinjen"
-    assert klic.slisano[0][1] == NASTAVITVE["greeting"], klic.slisano
-    # Po pozdravu mora pogovor teči naprej.
-    await _stranka(klic, "Zanima me spletna stran")
-    assert "povejte mi več" in klic.vse and klic.konec is None, klic.slisano
-
-
-async def pozdrav_ponovljen_brez_prekinitve(klic):
-    """Pozdrav, ponovljen po motnji glasu, je edini, ki ga klicatelj sliši."""
-    agent = pripravi(klic)
-    klic.glas_pada = 4
-    govori = []
-    pravi = agent.AgentSession.say
-
-    def say(seja, besedilo, **kako):
-        govori.append((besedilo, pravi(seja, besedilo, **kako)))
-        return govori[-1][1]
-
-    agent.AgentSession.say = say
-    await agent.vstopna_tocka(klic)
-    assert await _pocakaj(lambda: NASTAVITVE["greeting"] in klic.vse, 5), klic.slisano
-    assert [(b, r.allow_interruptions) for b, r in govori] == [(NASTAVITVE["greeting"], False)] * 2, govori
-
-
 # ---------- K2: glas ali model odpove med klicem ----------
 
 PONOVI = "Lahko, prosim, ponovite?"

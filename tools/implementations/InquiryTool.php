@@ -108,7 +108,16 @@ final class InquiryTool extends Tool
         // Do 25. 12. 2026 je stranka čakala nanjo: pri počasnem poštnem strežniku je
         // agent po šestih sekundah javil napako in povpraševanje oddal še enkrat.
         if ($zapis['change'] !== 'none') {
-            $this->notifyBusiness($id, $inquiry, $zapis['change'] === 'updated');
+            register_shutdown_function(function () use ($id, $inquiry, $zapis): void {
+                if (class_exists('Endpoint', false)) {
+                    Endpoint::oddajPredKoncem();
+                }
+                try {
+                    $this->notifyBusiness($id, $inquiry, $zapis['change'] === 'updated');
+                } catch (Throwable $e) {
+                    error_log("InquiryTool: obvestila za povprasevanje #{$id} ni bilo mogoce poslati: " . $e->getMessage());
+                }
+            });
         }
 
         return ToolResponse::ok([
@@ -118,9 +127,21 @@ final class InquiryTool extends Tool
         ]);
     }
 
+    /**
+     * Obvestilo podjetju. Vse vrednosti gredo v telo sporočila, nikoli v glave —
+     * vrednost z znakom za novo vrstico bi sicer omogočila vrivanje glav
+     * (header injection) in zlorabo strežnika za pošiljanje neželene pošte.
+     */
     private function notifyBusiness(int $id, array $inquiry, bool $popravek): void
     {
-        $this->obvestiPodjetje(($popravek ? 'Popravljeno' : 'Novo') . ' povpraševanje #' . $id, [
+        $to   = defined('INQUIRY_EMAIL_TO')   ? trim(INQUIRY_EMAIL_TO)   : '';
+        $from = defined('INQUIRY_EMAIL_FROM') ? trim(INQUIRY_EMAIL_FROM) : '';
+
+        if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            return;
+        }
+
+        $lines = [
             $popravek
                 ? 'Povpraševanje je bilo v istem klicu oddano še enkrat. Velja to sporočilo, ne prejšnje z isto številko.'
                 : 'Novo povpraševanje po telefonu.',
@@ -134,6 +155,45 @@ final class InquiryTool extends Tool
             'Opomba:    ' . ($inquiry['note'] ?? '-'),
             '',
             'Prejeto:   ' . date('d.m.Y H:i'),
+        ];
+
+        $body    = implode("\n", array_map('trim', $lines));
+        $subject = ($popravek ? 'Popravljeno' : 'Novo') . ' povpraševanje #' . $id;
+
+        $mailer = new Mailer([
+            'host'    => defined('SMTP_HOST')   ? SMTP_HOST   : '',
+            'port'    => defined('SMTP_PORT')   ? SMTP_PORT   : 465,
+            'secure'  => defined('SMTP_SECURE') ? SMTP_SECURE : 'ssl',
+            'user'    => defined('SMTP_USER')   ? SMTP_USER   : '',
+            'pass'    => defined('SMTP_PASS')   ? SMTP_PASS   : '',
         ]);
+
+        if ($mailer->isConfigured()) {
+            // Pošiljatelj mora biti naslov na lastni domeni, sicer ga prejemnikovi
+            // strežniki zavrnejo zaradi SPF. Naslov stranke gre v telo, ne sem.
+            $mailer->send(
+                $to,
+                $subject,
+                $body,
+                $from !== '' ? $from : (string) SMTP_USER,
+                defined('BUSINESS_NAME') ? BUSINESS_NAME : ''
+            );
+            return;
+        }
+
+        if (!function_exists('mail')) {
+            error_log('InquiryTool: SMTP ni nastavljen, mail() pa na tem strezniku ni na voljo');
+            return;
+        }
+
+        $headers = "MIME-Version: 1.0\r\n"
+            . "Content-Type: text/plain; charset=UTF-8\r\n";
+        if ($from !== '' && filter_var($from, FILTER_VALIDATE_EMAIL)) {
+            $headers .= 'From: ' . $from . "\r\n";
+        }
+
+        if (!@mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $body, $headers)) {
+            error_log("InquiryTool: obvestila za povprasevanje #{$id} ni bilo mogoce poslati na {$to}");
+        }
     }
 }

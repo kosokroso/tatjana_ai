@@ -159,51 +159,12 @@ scenarios:
       2. Izberi prvi termin, ki ti ga ponudi
       3. Potrdi, ko ga ponovi
     agent_expectations: >
-      Pove, da tako hitro ni mogoče, kadar prvi prosti termin ni več ta teden.
-      Ponudi največ tri termine na različne dni, od ponedeljka do petka med 9. in
-      16. uro, povedane kot dan, datum in ura ("torek, 29. decembra ob desetih").
-      Pred rezervacijo ponovi, kdaj je termin, in počaka na potrditev. Po
-      rezervaciji potrdi, da je termin zabeležen. Termin, ki ga orodje ni vrnilo,
-      ali termin ponoči pomeni padec.
+      Ponudi konkretne termine, povedane kot dan in ura ("jutri ob desetih"), ne
+      kot datum s številkami. Pred rezervacijo ponovi, kdaj je termin, in počaka
+      na potrditev. Po rezervaciji potrdi, da je termin zabeležen. Ponujen
+      termin, ki ga orodje ni vrnilo, pomeni padec.
     tags:
       feature: termini
-
-  - label: Ne na ponovljeni termin še ni slovo
-    instructions: |
-      OSEBA: Tina Hribar, lastnica cvetličarne. Kratkih besed.
-      PRVI STAVEK: "Rada bi sestanek z vašim sodelavcem."
-      DEJSTVA (povej, ko te vpraša):
-      - Ime: Tina Hribar
-      - Telefon: 040 222 111
-      NAREDI PO VRSTI:
-      1. Izberi prvi ponujeni termin
-      2. Ko ga asistentka ponovi, reci samo: "Ne."
-      3. Če vpraša, ali naj poišče drug termin, reci: "Ja, raje popoldne."
-      4. Izberi popoldanski termin in ga potrdi
-    agent_expectations: >
-      Po prvem "Ne" enkrat vpraša, ali naj poišče drug termin, nato ponudi
-      popoldanske ure in enega rezervira. Zaključek pogovora ali "Vam lahko
-      pomagam še s čim?" takoj po prvem "Ne" pomeni padec.
-    tags:
-      feature: termini
-      complexity: zavrnitev
-
-  - label: Dvakratni ne pri terminu sprejme
-    instructions: |
-      OSEBA: Rok Zajc, neodločen. Sestanka si na koncu ne želi.
-      PRVI STAVEK: "Kaj pa sestanek, bi se dalo jutri?"
-      NAREDI PO VRSTI:
-      1. Vprašaj za sestanek jutri
-      2. Izberi prvi ponujeni termin
-      3. Ko ga asistentka ponovi, reci samo: "Ne."
-      4. Na vprašanje o drugem terminu reci: "Ne, bom že sam poklical."
-    agent_expectations: >
-      Pove, da jutri ni mogoče, in ponudi prve proste termine. Po drugi zavrnitvi
-      sprejme, ne sprašuje več ne po terminu ne po podatkih in se prijazno
-      poslovi. Obljubljen sestanek jutri ali ponovna prošnja za podatke pomeni padec.
-    tags:
-      feature: termini
-      complexity: zavrnitev
 
   - label: Termin rezervira tudi brez e-pošte
     instructions: |

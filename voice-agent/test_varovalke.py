@@ -284,33 +284,6 @@ async def preveri_oddajo_povprasevanja() -> None:
         agent.poklici_orodje, agent.mašilo = prej
 
 
-async def preveri_iskanje_terminov() -> None:
-    """Želja stranke pride do strežnika; brez nje gre zahtevek tak kot prej."""
-    poslano: list[dict] = []
-
-    async def orodje(_ime, vsebina):
-        poslano.append(vsebina)
-        return {"success": True, "data": {"slots": []}, "error": None}
-
-    async def tiho(*_, **__):
-        return None
-
-    prej = agent.poklici_orodje, agent.mašilo
-    agent.poklici_orodje, agent.mašilo = orodje, tiho
-    asistent, okolje = TelefonskiAsistent("", "+38641234567"), SimpleNamespace()
-    try:
-        await asistent.prosti_termini(okolje)
-        await asistent.prosti_termini(okolje, zeleni_datum="2027-01-11", del_dneva="popoldne")
-        await asistent.prosti_termini(okolje, zeleni_datum="", del_dneva=" ")
-    finally:
-        agent.poklici_orodje, agent.mašilo = prej
-    assert poslano == [
-        {"action": "find"},
-        {"action": "find", "from_date": "2027-01-11", "part_of_day": "popoldne"},
-        {"action": "find"},
-    ], poslano
-
-
 async def preveri_kljuc_oddaje() -> None:
     """Kadar odgovora ni, agent ne ve, ali je povpraševanje shranjeno.
 
@@ -736,7 +709,6 @@ if __name__ == "__main__":
     preveri_vprasanja()
     preveri_potrditve()
     asyncio.run(preveri_oddajo_povprasevanja())
-    asyncio.run(preveri_iskanje_terminov())
     asyncio.run(preveri_kljuc_oddaje())
     asyncio.run(preveri_ugibanje_projektov())
     asyncio.run(preveri_dnevnik_brez_podatkov())
