@@ -753,50 +753,22 @@ final class DirectMySQLAdapter implements AdapterInterface
         }
     }
 
-    public function findFreeSlots(DateTimeImmutable $from, int $days, int $durationMin, int $limit = 6): array
+    public function findFreeSlots(array $candidates, int $durationMin): array
     {
-        $delovnik = $this->getBusinessHours();
-        if (!$delovnik) {
+        if (!$candidates) {
             return [];
         }
 
-        $days     = max(1, min($days, 30));
-        $durationMin = max(10, min($durationMin, 240));
-        $do       = $from->modify('+' . $days . ' days');
-        $zasedeni = $this->zasedeniTermini($from, $do);
+        // Dan rezerve na obeh straneh: sestanek, ki se je začel prej, lahko sega v prvi termin.
+        $zasedeni = $this->zasedeniTermini(
+            reset($candidates)->modify('-1 day'),
+            end($candidates)->modify('+1 day')
+        );
 
-        // Termina se ne ponudi za cez nekaj minut: stranka ga ne more ujeti in
-        // podjetje se nanj ne more pripraviti.
-        $najprej = $from->modify('+' . (defined('APPOINTMENT_LEAD_MIN') ? (int) APPOINTMENT_LEAD_MIN : 120) . ' minutes');
-
-        $prosti = [];
-        $dan = $from->setTime(0, 0);
-
-        for ($i = 0; $i < $days && count($prosti) < $limit; $i++, $dan = $dan->modify('+1 day')) {
-            // ISO: 1 = ponedeljek ... 7 = nedelja, enako kot ai_business_hours.
-            $vrstica = $delovnik[(int) $dan->format('N')] ?? null;
-            if ($vrstica === null || $vrstica['closed'] || !$vrstica['opens_at'] || !$vrstica['closes_at']) {
-                continue;
-            }
-
-            [$uraOd, $minOd] = array_map('intval', explode(':', $vrstica['opens_at']));
-            [$uraDo, $minDo] = array_map('intval', explode(':', $vrstica['closes_at']));
-
-            $zacetek = $dan->setTime($uraOd, $minOd);
-            $konec   = $dan->setTime($uraDo, $minDo);
-
-            while ($zacetek->modify('+' . $durationMin . ' minutes') <= $konec) {
-                if ($zacetek >= $najprej && !$this->seKrije($zacetek, $durationMin, $zasedeni)) {
-                    $prosti[] = $zacetek->format('Y-m-d H:i');
-                    if (count($prosti) >= $limit) {
-                        break;
-                    }
-                }
-                $zacetek = $zacetek->modify('+' . $durationMin . ' minutes');
-            }
-        }
-
-        return $prosti;
+        return array_values(array_filter(
+            $candidates,
+            fn(DateTimeImmutable $t): bool => !$this->seKrije($t, $durationMin, $zasedeni)
+        ));
     }
 
     /** @return array[] pari zacetek/konec zasedenih terminov */
@@ -842,17 +814,18 @@ final class DirectMySQLAdapter implements AdapterInterface
         $zacetek = new DateTimeImmutable((string) $appointment['starts_at']);
         $trajanje = max(10, min((int) ($appointment['duration_min'] ?? 30), 240));
 
-        // Med tem, ko je stranka povedala ime in telefon, je termin lahko vzel
-        // nekdo drug. Preverimo tik pred zapisom, sicer se dve stranki dobita
-        // ob isti uri in to opazi sele podjetje.
-        if ($this->seKrije($zacetek, $trajanje, $this->zasedeniTermini(
-            $zacetek->modify('-1 day'),
-            $zacetek->modify('+1 day')
-        ))) {
-            return 0;
-        }
-
+        $this->zakleniTermine();
         try {
+            // Med tem, ko je stranka povedala ime in telefon, je termin lahko vzel
+            // nekdo drug. Preverimo tik pred zapisom, sicer se dve stranki dobita
+            // ob isti uri in to opazi sele podjetje.
+            if ($this->seKrije($zacetek, $trajanje, $this->zasedeniTermini(
+                $zacetek->modify('-1 day'),
+                $zacetek->modify('+1 day')
+            ))) {
+                return 0;
+            }
+
             $stmt = $this->pdo()->prepare(
                 'INSERT INTO ' . $this->table('appointments') . '
                  (starts_at, duration_min, name, phone, email, note)
@@ -864,13 +837,52 @@ final class DirectMySQLAdapter implements AdapterInterface
                 'name'         => (string) ($appointment['name'] ?? ''),
                 'phone'        => (string) ($appointment['phone'] ?? ''),
                 'email'        => ($appointment['email'] ?? '') === '' ? null : (string) $appointment['email'],
-                'note'         => ($appointment['note'] ?? '') === '' ? null : (string) $appointment['note'],
+                'note'         => ($appointment['note'] ?? '') === '' ? null : self::zaStolpec((string) $appointment['note'], 'varchar(600)'),
             ]);
             return (int) $this->pdo()->lastInsertId();
         } catch (PDOException $e) {
             error_log('DirectMySQLAdapter::createAppointment: ' . $e->getMessage());
             throw new AdapterException('Rezervacija termina ni uspela.');
+        } finally {
+            $this->odkleniTermine();
         }
+    }
+
+    /**
+     * Preverba in zapis morata teči brez drugega klica vmes. Enoličen indeks na uri
+     * začetka ne zadošča: ne vidi prekrivanja različno dolgih terminov, odpovedan
+     * termin pa bi uro zasedel za vedno. Zapora ne rabi spremembe baze, in če PHP med
+     * zapisom pade, jo baza sprosti sama.
+     */
+    private function zakleniTermine(): void
+    {
+        try {
+            $stmt = $this->pdo()->prepare('SELECT GET_LOCK(:ime, 3)');
+            $stmt->execute(['ime' => $this->imeZapore()]);
+            $dobljena = (int) $stmt->fetchColumn() === 1;
+        } catch (PDOException $e) {
+            error_log('DirectMySQLAdapter::zakleniTermine: ' . $e->getMessage());
+            $dobljena = false;
+        }
+        if (!$dobljena) {
+            throw new AdapterException('Rezervacija termina ni uspela.');
+        }
+    }
+
+    private function odkleniTermine(): void
+    {
+        try {
+            $this->pdo()->prepare('SELECT RELEASE_LOCK(:ime)')->execute(['ime' => $this->imeZapore()]);
+        } catch (PDOException $e) {
+            // Termin je že zapisan; zaporo sprosti konec povezave.
+            error_log('DirectMySQLAdapter::odkleniTermine: ' . $e->getMessage());
+        }
+    }
+
+    /** Zapore veljajo za ves strežnik MySQL, zato je v imenu tudi baza. */
+    private function imeZapore(): string
+    {
+        return 'termini_' . md5($this->config['name'] . '.' . $this->table('appointments'));
     }
 
     public function listAppointments(array $filter = []): array

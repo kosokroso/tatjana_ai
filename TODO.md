@@ -376,8 +376,15 @@ Zadnja posodobitev: 25. 12. 2026
 ## Pred javnim zagonom
 
 - [x] Nova stranka začne brez terminov. Preizkus: `tests/test-orodja.php`
-- [ ] **Pred vklopom terminov pri prvi stranki:** prazniki, zaklep ob hkratnih
-      rezervacijah, preverba delovnega časa in pošta podjetju ob rezervaciji
+- [x] **Pravila za termine:** tretji delovni dan, 9–16, dela prosti dnevi, zapora ob
+      hkratnih rezervacijah, pošta podjetju. Preizkusa: `tests/test-termini.php` in
+      `tests/test-rezervacija.php`
+- [x] **Pozdrava z obvestilom o snemanju ni mogoče prekiniti.** Preizkus:
+      `pozdrav-brez-prekinitve` v `test_izpad.py`
+- [ ] Objavi oboje: najprej cPanel, nato `lk agent deploy` za obe številki
+- [ ] **Pred vklopom terminov pri stranki:** potrdi njene ure in zaprte dneve
+      (`APPOINTMENT_*` v `config.php`)
+- [ ] Testni klic: sestanek do konca, "Ne" na ponovljeni termin, govor med pozdravom
 - [x] **Povej klicatelju, da se klic snema** — `CALL_RECORDING_NOTICE` v pozdravu
 - [x] **Obvestilo o snemanju velja tudi brez vpisa v `config.php`** na strežniku
 - [x] **Pozdrav pove, da govori digitalna asistentka**; na vprašanje o robotu odgovori
@@ -386,7 +393,7 @@ Zadnja posodobitev: 25. 12. 2026
 - [x] **Ustvari novi tabeli**: `ai_knowledge` in `ai_appointments` iz `sql/schema.sql`
 - [x] **Dodaj nove konstante v `config.php`**: `knowledge-lookup` in `appointment`
       v `ALLOWED_TOOLS`, `APPOINTMENT_MINUTES`, `APPOINTMENT_DAYS_AHEAD`,
-      `APPOINTMENT_LEAD_MIN`, `ALERT_EMAIL`, `INQUIRY_ALERT_DAYS`
+      `ALERT_EMAIL`, `INQUIRY_ALERT_DAYS`
 - [ ] **Nastavi cron** v cPanelu, enkrat na dan:
       `/usr/local/bin/php /home/UPORABNIK/public_html/asistent/cron/opozorila.php`
 - [ ] **Določi rok hrambe povpraševanj in terminov** (s pravnikom); izbris nato doda

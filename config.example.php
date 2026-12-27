@@ -41,8 +41,8 @@ define('ADAPTER', 'DirectMySQLAdapter');
 // Tooli, ki so dovoljeni prek HTTP. Karkoli drugega vrne 404.
 //
 // 'appointment' (rezervacija sestankov) ni na seznamu: dodaj ga samo stranki, ki termine
-// res potrebuje. Praznikov in hkratnih rezervacij še ne pozna (TODO.md). Brez njega
-// asistentka željo po sestanku zapiše kot povpraševanje.
+// res potrebuje, in prej preveri ure APPOINTMENT_* spodaj. Brez njega asistentka željo
+// po sestanku zapiše kot povpraševanje.
 // ---------------------------------------------------------------
 define('ALLOWED_TOOLS', ['product-lookup', 'order-lookup', 'business-info', 'submit-inquiry', 'knowledge-lookup']);
 
@@ -256,19 +256,29 @@ define('INQUIRY_ALERT_DAYS', 2);
 // ---------------------------------------------------------------
 // Narocanje na termin
 //
-// Prosti termini se izpeljejo iz ai_business_hours in ze zasedenih vrstic v
-// ai_appointments. Tabele prostih terminov ni - nihce je ne bi vzdrzeval.
+// Ure sestankov so locene od ai_business_hours: ta tabela pove, kdaj se podjetje
+// oglasi na telefon, in je lahko odprta 24 ur. Dela prosti dnevi so v kodi
+// (tools/core/UrnikSestankov.php), zasedeni termini v ai_appointments.
 // ---------------------------------------------------------------
 
-// Dolzina enega termina v minutah. Delovni cas se razdeli na taksne kose.
+// Dolzina enega termina v minutah. Cas za sestanke se razdeli na taksne kose.
 define('APPOINTMENT_MINUTES', 30);
 
-// Koliko dni vnaprej asistent isce proste termine.
+// Koliko koledarskih dni vnaprej, steto od klica, je sestanek mogoc. Najvec 60.
 define('APPOINTMENT_DAYS_AHEAD', 14);
 
-// Koliko minut vnaprej mora biti termin. Termina cez deset minut stranka ne
-// more ujeti, podjetje pa se nanj ne more pripraviti.
-define('APPOINTMENT_LEAD_MIN', 120);
+// Najzgodnejsi sestanek: kateri delovni dan po klicu. Dan klica se ne steje.
+define('APPOINTMENT_LEAD_WORKDAYS', 3);
+
+// Sestanki so med tema urama; zadnji se mora do druge ure ze koncati.
+define('APPOINTMENT_FROM', '09:00');
+define('APPOINTMENT_TO', '16:00');
+
+// Dnevi za sestanke, 1 = ponedeljek ... 7 = nedelja.
+define('APPOINTMENT_WEEKDAYS', [1, 2, 3, 4, 5]);
+
+// Dodatni zaprti dnevi, npr. kolektivni dopust: ['2026-12-31', '2027-08-09'].
+define('APPOINTMENT_CLOSED_DATES', []);
 
 // ---------------------------------------------------------------
 // SMTP za obvestila o povprasevanjih.

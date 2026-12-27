@@ -94,6 +94,78 @@ abstract class Tool
         }
         return (int) $digits;
     }
+
+    // ----------------------------------------------------------------
+    // Obvestilo podjetju
+    // ----------------------------------------------------------------
+
+    /**
+     * Pošlje podjetju pošto, ko je odgovor stranki že oddan.
+     *
+     * Zapis je takrat v bazi, zato počasna ali neuspela pošta ne vpliva več nanj.
+     * Vrednosti stranke spadajo v telo, nikoli v zadevo: znak za novo vrstico bi v
+     * glavi omogočil zlorabo strežnika za pošiljanje neželene pošte.
+     *
+     * @param string[] $lines
+     */
+    protected function obvestiPodjetje(string $subject, array $lines): void
+    {
+        register_shutdown_function(static function () use ($subject, $lines): void {
+            if (class_exists('Endpoint', false)) {
+                Endpoint::oddajPredKoncem();
+            }
+            try {
+                self::posljiPodjetju($subject, implode("\n", array_map('trim', $lines)));
+            } catch (Throwable $e) {
+                error_log(static::class . ": obvestila \"{$subject}\" ni bilo mogoce poslati: " . $e->getMessage());
+            }
+        });
+    }
+
+    private static function posljiPodjetju(string $subject, string $body): void
+    {
+        $to   = defined('INQUIRY_EMAIL_TO')   ? trim(INQUIRY_EMAIL_TO)   : '';
+        $from = defined('INQUIRY_EMAIL_FROM') ? trim(INQUIRY_EMAIL_FROM) : '';
+
+        if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            return;
+        }
+
+        $mailer = new Mailer([
+            'host'    => defined('SMTP_HOST')   ? SMTP_HOST   : '',
+            'port'    => defined('SMTP_PORT')   ? SMTP_PORT   : 465,
+            'secure'  => defined('SMTP_SECURE') ? SMTP_SECURE : 'ssl',
+            'user'    => defined('SMTP_USER')   ? SMTP_USER   : '',
+            'pass'    => defined('SMTP_PASS')   ? SMTP_PASS   : '',
+        ]);
+
+        if ($mailer->isConfigured()) {
+            // Pošiljatelj mora biti naslov na lastni domeni, sicer ga prejemnikovi
+            // strežniki zavrnejo zaradi SPF. Naslov stranke gre v telo, ne sem.
+            $mailer->send(
+                $to,
+                $subject,
+                $body,
+                $from !== '' ? $from : (string) SMTP_USER,
+                defined('BUSINESS_NAME') ? BUSINESS_NAME : ''
+            );
+            return;
+        }
+
+        if (!function_exists('mail')) {
+            throw new RuntimeException('SMTP ni nastavljen, mail() pa na tem strezniku ni na voljo');
+        }
+
+        $headers = "MIME-Version: 1.0\r\n"
+            . "Content-Type: text/plain; charset=UTF-8\r\n";
+        if ($from !== '' && filter_var($from, FILTER_VALIDATE_EMAIL)) {
+            $headers .= 'From: ' . $from . "\r\n";
+        }
+
+        if (!@mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $body, $headers)) {
+            throw new RuntimeException('mail() je vrnil napako');
+        }
+    }
 }
 
 /**

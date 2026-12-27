@@ -239,8 +239,8 @@ define('DB_PREFIX', {$q($v['db_prefix'] ?: 'ai_')});
 
 define('ADAPTER', 'DirectMySQLAdapter');
 // 'appointment' (rezervacija sestankov) ni na seznamu: dodaj ga samo stranki, ki termine
-// res potrebuje. Praznikov in hkratnih rezervacij še ne pozna (TODO.md). Brez njega
-// asistentka željo po sestanku zapiše kot povpraševanje.
+// res potrebuje, in prej preveri ure APPOINTMENT_* spodaj. Brez njega asistentka željo
+// po sestanku zapiše kot povpraševanje.
 define('ALLOWED_TOOLS', ['product-lookup', 'order-lookup', 'business-info', 'submit-inquiry', 'knowledge-lookup']);
 
 // ---------------------------------------------------------------- dnevniki
@@ -329,10 +329,14 @@ define('SMTP_USER',   {$q($v['smtp_user'] ?? '')});
 define('SMTP_PASS',   {$q($v['smtp_pass'] ?? '')});
 
 // ---------------------------------------------------------------- termini
-// Prosti termini se izpeljejo iz ai_business_hours in zasedenih vrstic.
+// Ure sestankov so ločene od delovnega časa v ai_business_hours. Dela prosti dnevi so v kodi.
 define('APPOINTMENT_MINUTES', 30);
 define('APPOINTMENT_DAYS_AHEAD', 14);
-define('APPOINTMENT_LEAD_MIN', 120);
+define('APPOINTMENT_LEAD_WORKDAYS', 3); // najprej tretji delovni dan po klicu
+define('APPOINTMENT_FROM', '09:00');
+define('APPOINTMENT_TO', '16:00'); // do takrat se mora sestanek končati
+define('APPOINTMENT_WEEKDAYS', [1, 2, 3, 4, 5]);
+define('APPOINTMENT_CLOSED_DATES', []); // npr. ['2026-12-31']
 
 // ---------------------------------------------------------------- dostopi
 define('ADMIN_PASSWORD_HASH', {$q($hash)});
