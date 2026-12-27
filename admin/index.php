@@ -249,7 +249,7 @@ $naslov = defined('BUSINESS_NAME') ? BUSINESS_NAME : 'Asistent';
           <td><?= h($v['name']) ?><br><span style="color:var(--muted);font-size:12px"><?= h($v['source'] === 'voice' ? 'telefon' : $v['source']) ?></span></td>
           <td class="nowrap">
             <a href="tel:<?= h(preg_replace('/\s+/', '', (string) $v['phone'])) ?>"><?= h($v['phone']) ?></a><br>
-            <a href="mailto:<?= h($v['email']) ?>"><?= h($v['email']) ?></a>
+            <?php if ($v['email']): ?><a href="mailto:<?= h($v['email']) ?>"><?= h($v['email']) ?></a><?php else: ?>brez e-pošte<?php endif; ?>
           </td>
           <td><?= h($v['product'] ?: '—') ?><?= $v['quantity'] ? '<br><span style="color:var(--muted);font-size:12px">' . h($v['quantity']) . '</span>' : '' ?></td>
           <td class="opomba"><?= h($v['note'] ?: '—') ?></td>

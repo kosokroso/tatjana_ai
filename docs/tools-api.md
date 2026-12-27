@@ -190,8 +190,9 @@ Odda povpraševanje stranke, da jo podjetje pokliče nazaj. Piše v bazo, enako 
 |---|---|---|
 | `name` | **da** | Ime in priimek stranke, do 120 znakov |
 | `phone` | **da** | Telefon za povratni klic; mora vsebovati vsaj 8 števk |
-| `email` | **da** | Preveri se s `FILTER_VALIDATE_EMAIL` |
+| `email` | **da** | Preveri se s `FILTER_VALIDATE_EMAIL`. Prazen sme biti samo pri `callback: true` |
 | `confirmed` | **da** | `true` šele, ko je stranka povzetek potrdila; brez tega se nič ne zapiše |
+| `callback` | ne | `true`, ko stranka želi samo klic sodelavca; opomba se začne s "Stranka želi povratni klic." |
 | `product` | ne | Kaj stranka želi, z njenimi besedami, do 160 znakov |
 | `quantity` | ne | Količina, kot jo je povedala: "3 kubike", "2 paleti", do 60 znakov |
 | `note` | ne | Ozek dovoz, želeni teden ipd., do 2000 znakov |

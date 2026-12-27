@@ -65,6 +65,28 @@ preveri('v bazi je cela opomba', $opomba($izid['json']['data']['id']), $dolga);
 $izid = $oddaj($naslov, ['note' => str_repeat('č', 3000)] + $stranka);
 preveri('predolga za bazo se odreže z oznako', $opomba($izid['json']['data']['id']), str_repeat('č', 1999) . '…');
 
+echo "Povratni klic brez e-pošte\n";
+$prej  = $n->stevilo('ai_inquiries');
+$klic  = ['email' => '', 'callback' => true] + $stranka;
+$izid  = $oddaj($naslov, $klic);
+$zapis = $n->pdo->query('SELECT * FROM ai_inquiries ORDER BY id DESC LIMIT 1')->fetch();
+preveri('povpraševanje je sprejeto', $izid['json']['success'] ?? null, true);
+preveri('zapisano je brez naslova', [$zapis['phone'], $zapis['email']], ['041 234 567', '']);
+preveri('opomba pove, da čaka na klic', $zapis['note'], 'Stranka želi povratni klic. Mizarstvo, rok marec.');
+preveri('odgovor ne obljublja ponudbe po e-pošti', str_contains($izid['json']['data']['message'], 'e-poštni'), false);
+$telo = prejetaPosta($posta, 6)[5][1];
+preveri('podjetje dobi telefon in razlog', [str_contains($telo, '041 234 567'), str_contains($telo, 'želi povratni klic'), str_contains($telo, 'E-pošta:   -')], [true, true, true]);
+preveri('z e-pošto se tudi pri klicu zapiše', $oddaj($naslov, ['callback' => true] + $stranka)['json']['success'] ?? null, true);
+foreach ([
+    'ponudba brez e-pošte'        => ['email' => ''] + $stranka,
+    'povratni klic brez telefona' => ['phone' => ''] + $klic,
+    'povratni klic z napačno e-pošto' => ['email' => 'marko'] + $klic,
+    'povratni klic brez potrditve' => ['confirmed' => false] + $klic,
+] as $opis => $vsebina) {
+    preveri("$opis: zavrnjeno", $oddaj($naslov, $vsebina)['status'], 400);
+}
+preveri('zavrnjeno ni zapisano', $n->stevilo('ai_inquiries'), $prej + 2);
+
 echo "Star agent brez ključa\n";
 $a = $oddaj($naslov, $stranka);
 $b = $oddaj($naslov, $stranka);

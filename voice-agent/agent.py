@@ -1270,10 +1270,12 @@ class TelefonskiAsistent(Agent):
         quantity: str | None = None,
         note: str | None = None,
         eposta_nepotrjena: bool = False,
+        povratni_klic: bool = False,
     ) -> dict:
         """Odda povpraševanje, da podjetje stranki pripravi ponudbo. Uporabi
         šele, ko imaš ime, telefonsko številko in e-pošto, in ko je stranka
         potrdila, da naj povpraševanje oddaš. Povpraševanje ni naročilo.
+        Za povratni klic sodelavca e-pošta ni potrebna: glej povratni_klic.
 
         Args:
             name: Ime in priimek stranke ali naziv podjetja.
@@ -1281,7 +1283,8 @@ class TelefonskiAsistent(Agent):
                 izvedela, jo VPIŠI. Prazno pusti samo takrat, kadar je stranka ni
                 povedala in kliče po telefonu.
             email: E-poštni naslov, na katerega gre ponudba. Nikoli sem ne vpiši
-                telefonske številke; brez veljavnega naslova povpraševanja ni.
+                telefonske številke; brez veljavnega naslova ponudbe ni. Prazno
+                pusti samo pri povratni_klic=True, kadar ga stranka ni povedala.
             potrjeno: True samo takrat, ko si stranki prebrala nazaj podatke in kaj
                 potrebuje, IN je ona to izrecno potrdila. Če se je po tej potrditvi
                 kateri podatek spremenil ali dodal, prejšnje soglasje NE velja —
@@ -1299,6 +1302,8 @@ class TelefonskiAsistent(Agent):
                 popravkih ni potrdila. V email takrat vpiši naslov, kot si ga
                 nazadnje slišala; povpraševanje gre s telefonsko številko in
                 sodelavec stranko pokliče, da naslov preveri.
+            povratni_klic: True samo, ko stranka želi, da jo sodelavec pokliče.
+                Kadar želi ponudbo po e-pošti, pusti False in vprašaj za naslov.
         """
         # Povzetek in potrditev sta edino, kar loči zapisano povpraševanje od
         # napačno slišanega. Pravilo je bilo doslej samo v promptu in ga je model
@@ -1352,6 +1357,12 @@ class TelefonskiAsistent(Agent):
                 ),
             }
 
+        # Klic sodelavca e-pošte ne rabi. 27. 12. 2026 je v preizkusu stranka brez nje
+        # povratni klic potrdila, orodje ga je zavrnilo in zapisa ni bilo.
+        brez_eposte = povratni_klic and (not (email or "").strip() or _je_nadomestek(email))
+        if brez_eposte:
+            email = ""
+
         # Ime samo ne pove, na kateri naslov gre ponudba. Model je v polje že
         # zapisal naslov, ki ga stranka ni slišala. Kadar naslova ne prepoznamo v
         # povedanem, ga prosimo prebrati še enkrat, potem pa povpraševanja zaradi
@@ -1388,20 +1399,27 @@ class TelefonskiAsistent(Agent):
         manjka = [
             ime_polja
             for ime_polja, vrednost in (("ime", name), ("telefonsko številko", telefon), ("e-pošto", email))
-            if not (vrednost or "").strip() or _je_nadomestek(vrednost)
+            if (not (vrednost or "").strip() or _je_nadomestek(vrednost))
+            and not (brez_eposte and ime_polja == "e-pošto")
         ]
         if manjka:
             return {
                 "success": False,
                 "data": None,
                 "error": "Manjka: " + ", ".join(manjka) + ".",
-                "naslednji_korak": "Vprašaj stranko za to in ne vpisuj nadomestkov.",
+                "naslednji_korak": "Vprašaj stranko za to in ne vpisuj nadomestkov." + (
+                    " Če stranka želi samo, da jo pokliče sodelavec, e-pošte ne rabiš: "
+                    "pokliči to orodje znova s povratni_klic=True."
+                    if manjka == ["e-pošto"] else ""
+                ),
             }
 
         self._zabelezi_orodje()
         await mašilo(context, "zapis", self._masilo_stanje)
 
-        if eposta_nepotrjena:
+        if brez_eposte:
+            naslov = ""
+        elif eposta_nepotrjena:
             # Po telefonu se "s" pred "t" izgubi (linija reže nad 3,4 kHz) in
             # 21. 10. 2026 je stranka trikrat slišala "Tina" ter povpraševanja ni
             # mogla oddati. Povpraševanje ne sme propasti zaradi naslova, kadar
@@ -1447,6 +1465,8 @@ class TelefonskiAsistent(Agent):
         for kljuc, vrednost in (("product", product), ("quantity", quantity), ("note", note)):
             if vrednost:
                 vsebina[kljuc] = vrednost
+        if povratni_klic:
+            vsebina["callback"] = True
         odgovor = await poklici_orodje("submit-inquiry", vsebina)
 
         # Navodilo v odgovoru orodja model upošteva bolj zanesljivo kot pravilo,
@@ -1457,7 +1477,10 @@ class TelefonskiAsistent(Agent):
             sporocilo = (
                 "povej številko povpraševanja in da jo sodelavec pokliče na telefon, "
                 "da preveri e-poštni naslov — NE reci, da ponudbo pošljemo po e-pošti, "
-                if eposta_nepotrjena
+                if eposta_nepotrjena and not brez_eposte
+                else "povej številko povpraševanja in da jo sodelavec pokliče — "
+                "NE reci, da ponudbo pošljemo po e-pošti, "
+                if povratni_klic
                 else "povej številko povpraševanja in da ponudbo pošljemo po e-pošti, "
             )
             odgovor["naslednji_korak"] = (

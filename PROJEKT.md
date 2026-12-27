@@ -242,7 +242,7 @@ Vse tabele s predpono iz `DB_PREFIX` (privzeto `ai_`).
 | `ai_products` | Katalog storitev. `price_per_unit` sme biti `NULL` (po dogovoru), `price_from` označi izhodiščno ceno, `active` umik iz ponudbe. |
 | `ai_customers` | Obstoječe stranke za poizvedbe o projektih. |
 | `ai_orders` | Projekti. Tuji ključi na stranke in storitve. |
-| `ai_inquiries` | Povpraševanja. Ime, telefon in **e-pošta obvezni**. Stanje: `new`/`handled`/`discarded`. |
+| `ai_inquiries` | Povpraševanja. Ime, telefon in **e-pošta obvezni**; pri povratnem klicu (`callback`) je e-pošta lahko prazna. Stanje: `new`/`handled`/`discarded`. |
 | `ai_business_hours` | Delovni čas, 1 = ponedeljek … 7 = nedelja. |
 | `ai_knowledge` | Odgovori na vprašanja, ki niso o ceni. `keywords` obstaja, ker stranka po telefonu redko uporabi iste besede kot zapisan odgovor. |
 | `ai_appointments` | Dogovorjeni termini. Prostih terminov ni v tabeli — izpeljejo se iz `UrnikSestankov`. |

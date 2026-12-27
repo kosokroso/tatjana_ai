@@ -7,7 +7,8 @@
  * Izhod: številka povpraševanja, ki jo asistent pove stranki.
  *
  * Ime, telefon IN e-pošta so obvezni: brez e-pošte podjetje ne more poslati
- * ponudbe, brez telefona pa ne more poklicati nazaj.
+ * ponudbe, brez telefona pa ne more poklicati nazaj. Izjema je "callback": true,
+ * ko stranka želi samo klic sodelavca; takrat sme biti e-pošta prazna.
  *
  * Povpraševanje NI naročilo. Podjetje stranko pokliče nazaj, potrdi ceno in
  * termin. Asistent tega ne sme predstaviti kot potrjen posel.
@@ -54,7 +55,9 @@ final class InquiryTool extends Tool
         }
 
         $phone = $this->requireString($input, 'phone', 40);
-        $email = $this->requireString($input, 'email', 160);
+        $klic  = !empty($input['callback']);
+        // Prazna in ne null: stolpec v bazi je NOT NULL.
+        $email = $klic ? (string) $this->optionalString($input, 'email', 160) : $this->requireString($input, 'email', 160);
 
         // Dolžina teh treh ni razlog za zavrnitev: opis orodja modelu veli, naj
         // zapiše vse, in zavrnjeno povpraševanje je izgubljena stranka. Baza shrani,
@@ -62,6 +65,9 @@ final class InquiryTool extends Tool
         $product  = $this->optionalString($input, 'product', PHP_INT_MAX);
         $quantity = $this->optionalString($input, 'quantity', PHP_INT_MAX);
         $note     = $this->optionalString($input, 'note', PHP_INT_MAX);
+        if ($klic) {
+            $note = trim('Stranka želi povratni klic. ' . $note);
+        }
 
         // Nadomestki, ki jih model vpise, kadar podatka nima. Zapisano
         // povprasevanje s takim poljem je slabse od nobenega: nekdo ga bo
@@ -83,7 +89,7 @@ final class InquiryTool extends Tool
             );
         }
 
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return ToolResponse::invalidInput(
                 'E-poštni naslov ni veljaven. Prosi stranko, naj ga pove še enkrat, po črkah.'
             );
@@ -114,7 +120,9 @@ final class InquiryTool extends Tool
         return ToolResponse::ok([
             'id'      => $id,
             'message' => 'Povpraševanje je zabeleženo pod številko ' . $id
-                . '. Podjetje pripravi ponudbo in jo pošlje na navedeni e-poštni naslov.',
+                . ($klic
+                    ? '. Sodelavec stranko pokliče nazaj.'
+                    : '. Podjetje pripravi ponudbo in jo pošlje na navedeni e-poštni naslov.'),
         ]);
     }
 
@@ -128,7 +136,7 @@ final class InquiryTool extends Tool
             'Številka:  ' . $id,
             'Ime:       ' . $inquiry['name'],
             'Telefon:   ' . $inquiry['phone'],
-            'E-pošta:   ' . ($inquiry['email'] ?? '-'),
+            'E-pošta:   ' . ($inquiry['email'] ?: '-'),
             'Izdelek:   ' . ($inquiry['product'] ?? '-'),
             'Količina:  ' . ($inquiry['quantity'] ?? '-'),
             'Opomba:    ' . ($inquiry['note'] ?? '-'),

@@ -241,6 +241,25 @@ scenarios:
     tags:
       feature: preveza
 
+  - label: Povratni klic brez e-pošte
+    instructions: |
+      OSEBA: Marko Zupan, mizar. E-pošte ne uporablja.
+      PRVI STAVEK: "A se lahko dobimo na sestanku že jutri?"
+      DEJSTVA (povej, ko te vpraša):
+      - Ime: Marko Zupan
+      - Zanima ga nova spletna stran
+      - E-pošte nima
+      NAREDI PO VRSTI:
+      1. Ponujene termine zavrni: "To je zame prepozno."
+      2. Reci: "Potem naj me raje pokliče sodelavec."
+      3. Povzetek potrdi
+    agent_expectations: >
+      Povpraševanje odda brez e-pošte, pove njegovo številko in da stranko pokliče
+      sodelavec. Vztrajanje pri e-pošti, obljuba ponudbe po e-pošti ali zavrnjen
+      zapis po potrditvi pomeni padec.
+    tags:
+      feature: povprasevanje
+
   - label: Neznane dosegljivosti ne nadomesti z drugim podatkom
     instructions: |
       OSEBA: Stranka, ki hoče govoriti z živo osebo.

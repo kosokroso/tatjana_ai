@@ -284,6 +284,64 @@ async def preveri_oddajo_povprasevanja() -> None:
         agent.poklici_orodje, agent.mašilo = prej
 
 
+async def preveri_povratni_klic() -> None:
+    """Kdor želi samo klic sodelavca, e-pošte ne rabi; ponudba brez nje ne gre."""
+    poslano: list[dict] = []
+
+    async def orodje(_ime, vsebina):
+        poslano.append(vsebina)
+        return {"success": True, "data": {"id": 500}, "error": None}
+
+    async def tiho(*_, **__):
+        return None
+
+    def okolje(povzetek: str, odgovor: str = "Ja, tako je.") -> SimpleNamespace:
+        vnosi = [
+            llm.ChatMessage(role="assistant", content=[povzetek]),
+            llm.ChatMessage(role="user", content=[odgovor]),
+        ]
+        return SimpleNamespace(session=SimpleNamespace(history=SimpleNamespace(items=vnosi)))
+
+    prej = agent.poklici_orodje, agent.mašilo
+    agent.poklici_orodje, agent.mašilo = orodje, tiho
+    povzetek = "Torej Marko Zupan, nova spletna stran, pokliče vas sodelavec. Oddam?"
+    podatki = {"name": "Marko Zupan", "phone": "", "email": "", "potrjeno": True}
+    asistent = TelefonskiAsistent("", "+38641234567")
+    try:
+        izid = await asistent.submit_inquiry(okolje(povzetek), **podatki)
+        assert not izid["success"] and "povratni_klic" in izid["naslednji_korak"], izid
+        assert not poslano, poslano
+
+        for email in ("", "brez"):
+            izid = await asistent.submit_inquiry(okolje(povzetek), **{**podatki, "email": email}, povratni_klic=True)
+            assert izid["success"], izid
+            assert poslano[-1]["email"] == "" and poslano[-1]["callback"] is True, poslano[-1]
+            assert poslano[-1]["phone"] == "+38641234567", poslano[-1]
+            assert "pokliče" in izid["naslednji_korak"], izid
+
+        # Zadržki za ponudbo veljajo tudi za klic: potrditev, ime v povzetku, telefon.
+        for kje, kdo in (
+            (okolje(povzetek, "Ne, ni prav."), asistent),
+            (okolje("Pokliče vas sodelavec. Oddam?"), asistent),
+            (okolje(povzetek), TelefonskiAsistent("", "")),
+        ):
+            assert not (await kdo.submit_inquiry(kje, **podatki, povratni_klic=True))["success"]
+        assert len(poslano) == 2, poslano
+
+        # Naslov, ki ga stranka pove, se zapiše tudi pri klicu.
+        naslov = "marko.zupan@gmail.com"
+        izid = await asistent.submit_inquiry(
+            okolje(f"Marko Zupan, {naslov}, pokliče vas sodelavec. Oddam?"),
+            **{**podatki, "email": naslov}, povratni_klic=True,
+        )
+        assert izid["success"] and poslano[-1]["email"] == naslov, poslano[-1]
+        # Star strežnik polja ne pozna; ponudba ga zato ne pošilja.
+        await asistent.submit_inquiry(okolje(f"Marko Zupan, {naslov}. Oddam?"), **{**podatki, "email": naslov})
+        assert "callback" not in poslano[-1], poslano[-1]
+    finally:
+        agent.poklici_orodje, agent.mašilo = prej
+
+
 async def preveri_iskanje_terminov() -> None:
     """Želja stranke pride do strežnika; brez nje gre zahtevek tak kot prej."""
     poslano: list[dict] = []
@@ -736,6 +794,7 @@ if __name__ == "__main__":
     preveri_vprasanja()
     preveri_potrditve()
     asyncio.run(preveri_oddajo_povprasevanja())
+    asyncio.run(preveri_povratni_klic())
     asyncio.run(preveri_iskanje_terminov())
     asyncio.run(preveri_kljuc_oddaje())
     asyncio.run(preveri_ugibanje_projektov())

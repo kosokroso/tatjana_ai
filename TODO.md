@@ -381,7 +381,10 @@ Zadnja posodobitev: 25. 12. 2026
       `tests/test-rezervacija.php`
 - [x] **Pozdrava z obvestilom o snemanju ni mogoče prekiniti.** Preizkus:
       `pozdrav-brez-prekinitve` v `test_izpad.py`
-- [ ] Objavi oboje: najprej cPanel, nato `lk agent deploy` za obe številki
+- [x] Oboje objavljeno 27. 12. 2026
+- [x] **Povratni klic brez e-pošte se zapiše.** V preizkusu z modelom 27. 12. 2026 je
+      stranka klic potrdila, orodje pa ga je zavrnilo, ker je zahtevalo e-pošto
+- [ ] Objavi povratni klic: najprej cPanel, nato `lk agent deploy` za obe številki
 - [ ] **Pred vklopom terminov pri stranki:** potrdi njene ure in zaprte dneve
       (`APPOINTMENT_*` v `config.php`)
 - [ ] Testni klic: sestanek do konca, "Ne" na ponovljeni termin, govor med pozdravom
